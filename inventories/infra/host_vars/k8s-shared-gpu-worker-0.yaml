@@ -23,8 +23,8 @@ vm_nets:
   # VLAN 2206 (réseau ETS 10.194.24.0/24) : exposition des services GPU via
   # MetalLB L2Advertisement. Pas d'IP sur cette interface : 10.194.24.51 est
   # le VIP du service omniroute-external (k8s-shared #835). Pas de route par
-  # défaut globale non plus : Talos route les flux sourcés 10.194.24.0/24
-  # (VIP MetalLB) via la table 220 (cf. playbooks/omni/k8s-shared-gpu-node.yaml
+  # défaut globale non plus : chaque VIP MetalLB (.51, .70-.79) a une règle
+  # source /32 vers la table 220 (cf. playbooks/omni/k8s-shared-gpu-node.yaml
   # et docs/k8s-shared-gpu-worker.md).
   - bridge: vmbr1
     vlan: 2206
