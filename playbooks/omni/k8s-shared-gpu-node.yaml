@@ -6,9 +6,11 @@
 #
 # 2026-11-28 (VLAN 2206) : seconde NIC (tag 2206 sur vmbr1 de 10.194.24.101)
 # aliasée `vlan2206` par MAC, sans IP : 10.194.24.51 est le VIP du service
-# omniroute-external (k8s-shared #835). Pour éviter l'asymétrie, tout trafic
-# dont la source est dans 10.194.24.0/24 (VIP MetalLB) utilise la table 220,
-# qui ressort par `vlan2206` (route connectée + gw .1).
+# omniroute-external (k8s-shared #835). Pour éviter l'asymétrie, chaque VIP
+# MetalLB (.51, .70-.79) a une règle source /32 vers la table 220, qui ressort
+# par `vlan2206` (route connectée + gw .1). Une règle large sur le /24
+# capturait aussi le trafic SNATé par kube-proxy (source .60) et l'envoyait
+# vers la passerelle ETS au lieu des pods.
 # Aucune route par défaut n'est ajoutée à la table `main` : elle reste 10.5.9.1.
 metadata:
   namespace: default
@@ -64,7 +66,77 @@ spec:
     apiVersion: v1alpha1
     kind: RoutingRuleConfig
     name: "100"
-    src: 10.194.24.0/24
+    src: 10.194.24.51/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "101"
+    src: 10.194.24.70/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "102"
+    src: 10.194.24.71/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "103"
+    src: 10.194.24.72/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "104"
+    src: 10.194.24.73/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "105"
+    src: 10.194.24.74/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "106"
+    src: 10.194.24.75/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "107"
+    src: 10.194.24.76/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "108"
+    src: 10.194.24.77/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "109"
+    src: 10.194.24.78/32
+    table: "220"
+    action: unicast
+    ---
+    apiVersion: v1alpha1
+    kind: RoutingRuleConfig
+    name: "110"
+    src: 10.194.24.79/32
     table: "220"
     action: unicast
 ---
