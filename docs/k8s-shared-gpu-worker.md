@@ -50,12 +50,16 @@ MetalLB en mode L2 :
    **aucune IP sur `ens19`** — `10.194.24.51` est le VIP du service
    `omniroute-external` déployé dans `k8s-shared` (#835), qui cible ce même
    nœud via le label `cedille.club/internal-service=omniroute`. La policy
-   routing reste nécessaire : la règle `RoutingRuleConfig` (priorité 100)
-   envoie tout trafic source `10.194.24.0/24` (VIP MetalLB, y compris `.51`)
-   dans la table 220, qui contient la route connectée et la passerelle `.1`
-   via `ens19`. La route par défaut de la table `main` reste `10.5.9.1` : il
-   n'y a pas de seconde default route globale. Le kubelet est explicitement
-   fixé sur `10.5.9.0/24` (`nodeIP.validSubnets`) pour éviter la multihoming.
+   routing reste nécessaire, mais elle cible **uniquement les VIP** : une
+   `RoutingRuleConfig` par IP (priorités 100–110, sources `10.194.24.51/32`
+   et `10.194.24.70-79/32`) envoie le trafic émis par ces VIP dans la table
+   220, qui contient la route connectée et la passerelle `.1` via `ens19`.
+   Une règle large sur le `/24` capturait aussi le trafic SNATé par kube-proxy
+   (source `.60`) et le renvoyait vers la passerelle ETS au lieu des pods ;
+   le HTTP sur `.51:20128` expirait alors. La route par défaut de la table
+   `main` reste `10.5.9.1` : il n'y a pas de seconde default route globale.
+   Le kubelet est explicitement fixé sur `10.5.9.0/24`
+   (`nodeIP.validSubnets`) pour éviter la multihoming.
 5. **MetalLB** : le pool `gpu-2206-ip` (`10.194.24.70-79`) et le
    `L2Advertisement` associé, limités au label `etsmtl.club/vlan2206: "true"`
    et à l'interface `ens19`, sont définis dans
@@ -69,10 +73,12 @@ Vérification :
 ```bash
 # Aucune IP v4 sur ens19 (seulement le link-local) :
 talosctl -n 10.5.9.99 get addresses | grep ens19
-# Règle source 10.194.24.0/24 -> table 220 et routes de cette table :
+# Règles /32 des VIP -> table 220 et routes de cette table :
 talosctl -n 10.5.9.99 get routingrules
 talosctl -n 10.5.9.99 get routes | grep '220/inet4'
-# Le VIP omniroute répond quand ses pods sont Ready :
+# L'ARP du VIP est bien annoncé sur le VLAN 2206 (arping installé sur le PVE) :
+ssh root@10.194.24.101 'arping -I vmbr0 -c 3 10.194.24.51'
+# Le VIP omniroute répond (401 attendu : clé API requise) :
 curl -sS -o /dev/null -w '%{http_code}\n' http://10.194.24.51:20128/v1/models
 ```
 
