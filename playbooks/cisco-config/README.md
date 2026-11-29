@@ -63,9 +63,9 @@ graph TD
     ECL["daswitch.eclipse.ca — 10.241.92.15"]
 
     HPE -->|nic0, untagged 2206| NPVE
-    NPVE -->|nic1 — trunk natif 21, tag 1009| MGM3
-    MGM3 -->|Gi0/48 ↔ Gi1/0/37 — trunk natif 21, 21+1009| MGM2
-    MGM2 -->|Po5 (Ten1/1/3-4) ↔ Po100 (Eth1/45-46)| TSW
+    NPVE -->|nic1 — trunk natif 21, tag 1009+2206| MGM3
+    MGM3 -->|Gi0/48 ↔ Gi1/0/37 — trunk natif 21, 21+1009+2206| MGM2
+    MGM2 -->|Po5 (Ten1/1/3-4) ↔ Po100 (Eth1/45-46) — 21,1009,2206| TSW
     TSW -->|Po7 « LIEN_PROD » (Eth1/41-42) ↔ Po100 (Eth1/47-48)| CORE
     CORE -->|Eth1/1–16| PVE
     TSW -->|Eth1/1–16| PVE
@@ -79,8 +79,8 @@ graph TD
 | Local | Port / channel | Remote | Remote port | Remarque |
 |---|---|---|---|---|
 | core01 | `Eth1/47-48` → `Po100` | top-sw1 | `Eth1/42`, `Eth1/41` → `Po7` (`LIEN_PROD`) | Trunk `1-4094`, natif 1. Côté top-sw1, `spanning-tree bpdufilter enable` |
-| top-sw1 | `Eth1/45-46` → `Po100` | mgmt-02 | `Ten1/1/3-4` → `Po5` | Trunk natif **21**, autorise `21,1009` |
-| mgmt-02 | `Gi1/0/37` | mgmt-03 | `Gi0/48` | Trunk natif **21**, autorise `21,1009` |
+| top-sw1 | `Eth1/45-46` → `Po100` | mgmt-02 | `Ten1/1/3-4` → `Po5` | Trunk natif **21**, autorise `21,1009,2206` (2206 ajouté le 2026-11-28) |
+| mgmt-02 | `Gi1/0/37` | mgmt-03 | `Gi0/48` | Trunk natif **21**, autorise `21,1009,2206` |
 | mgmt-03 | `Gi0/9` | RT-AC68U | — | Accès VLAN 21 — chemin historique des sessions SSH |
 | top-sw1 | `Po5` (`Eth1/47-48`) | *(pair / lien non identifié)* | — | Trunk `66-69,247,1009,2206`, natif 1 — à confirmer |
 
@@ -119,7 +119,7 @@ graph TD
 | **1009** | **k8s shared** | **10.5.9.0/24** | Propagé jusqu'au nouveau PVE (voir 4.3) |
 | 1010 | k8s cedille-production-v2 | 10.5.10.0/24 | |
 | 1300 | k8s poc | 10.0.130.0/24 | |
-| 2206 | Lien infrastructure ETS | — | Géré côté ÉTS ; natif sur le port HPE du nouveau PVE |
+| 2206 | Lien infrastructure ETS | 10.194.24.0/24 (gw `.1`) | Géré côté ÉTS ; natif sur le port HPE du nouveau PVE et **tagué** sur le trunk `nic1` pour le worker GPU (voir 4.3) |
 
 > core01 conserve également des VLANs legacy non présents dans `pve_vlans_desired`
 > (20, 31, 81-82, 90-99, 105, 121-122, 205, 501, 601, 1001-1008, 2001…). Ils persistent
@@ -132,12 +132,12 @@ graph TD
 |---|---|---|---|---|
 | core01 | `Po100` (vers top-sw1) | 1 | 1-4094 | Forwarding (1001-1010 inclus) |
 | top-sw1 | `Po7` (vers core01) | 1 | 1-4094 | Forwarding |
-| top-sw1 | `Po100` (vers mgmt-02) | 21 | 21,1009 | Forwarding |
+| top-sw1 | `Po100` (vers mgmt-02) | 21 | 21,1009,2206 | Forwarding |
 | top-sw1 | `Po5` | 1 | 66-69,247,1009,2206 | Forwarding |
 | mgmt-02 | `Po5` (vers top-sw1) | 21 | 21,66-69,247,1009,2206 | Forwarding |
-| mgmt-02 | `Gi1/0/37` (vers mgmt-03) | 21 | 21,1009 | Forwarding |
-| mgmt-03 | `Gi0/48` (vers mgmt-02) | 21 | 21,1009 | Root FWD |
-| mgmt-03 | `Gi0/26` (vers nouveau PVE) | 21 | 21,1009 | Desg FWD |
+| mgmt-02 | `Gi1/0/37` (vers mgmt-03) | 21 | 21,1009,2206 | Forwarding |
+| mgmt-03 | `Gi0/48` (vers mgmt-02) | 21 | 21,1009,2206 | Root FWD |
+| mgmt-03 | `Gi0/26` (vers nouveau PVE) | 21 | 21,1009,2206 | Desg FWD |
 
 > Sur les liens mgmt, le VLAN 21 reste **natif/non tagué** : la connectivité de
 > management ne dépend pas des VLANs tagués ajoutés. Les uplinks NX-OS ↔ NX-OS ont un
@@ -151,9 +151,9 @@ graph TD
 | Interface | Lien | Configuration |
 |---|---|---|
 | `nic0` | HPE Aruba `NServSw1-D2-1-SwSvrClub` port `2/1/8` | `vmbr0`, `10.194.24.101/24`, gateway `.1` — port HPE en **access VLAN 2206** (`ENS-FE-CLUBS`) |
-| `nic1` | mgmt-03 `Gi0/26` | `vmbr1` (bridge **vlan-aware**) + `vmbr1.1009` — trunk natif 21, VLAN **1009 tagué** |
+| `nic1` | mgmt-03 `Gi0/26` | `vmbr1` (bridge **vlan-aware**) + `vmbr1.1009` et `vmbr1.2206` — trunk natif 21, VLANs **1009 et 2206 tagués** |
 
-Chemin validé de bout en bout pour le VLAN 1009 :
+Chemin validé de bout en bout pour les VLANs 1009 et 2206 :
 
 ```
 PVE nic1 → mgmt-03 Gi0/26 → mgmt-02 Gi1/0/37 → top-sw1 Po100 → core01 Po100
@@ -161,7 +161,13 @@ PVE nic1 → mgmt-03 Gi0/26 → mgmt-02 Gi1/0/37 → top-sw1 Po100 → core01 Po
 
 L'apprentissage de la MAC `d85e.d38e.9ea8` en VLAN 1009 a été confirmé sur mgmt-03,
 mgmt-02, top-sw1 (`Po100`) et core01 (`Po100`). Les VMs du cluster `k8s-shared` se
-brancheront sur `vmbr1` avec le tag 1009.
+branchent sur `vmbr1` avec le tag 1009 ; le worker GPU ajoute une seconde NIC
+taggée 2206 (`BC:24:11:22:06:51`, `10.194.24.51/24`) pour exposer des services
+sur le réseau ETS via MetalLB L2 (voir [`docs/k8s-shared-gpu-worker.md`](../../docs/k8s-shared-gpu-worker.md)).
+Le VLAN 2206 a été créé manuellement sur mgmt-02/mgmt-03 et ajouté au trunk
+`top-sw1 Po100` le 2026-11-28 (les switches de management ne sont pas dans l'inventaire
+Ansible ; le banner « managed by Ansible » de top-sw1 signifie que ce changement
+CLI doit être reporté dans la source si un jour ce trunk y est géré).
 
 ---
 
