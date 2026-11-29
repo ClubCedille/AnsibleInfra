@@ -162,8 +162,9 @@ PVE nic1 → mgmt-03 Gi0/26 → mgmt-02 Gi1/0/37 → top-sw1 Po100 → core01 Po
 L'apprentissage de la MAC `d85e.d38e.9ea8` en VLAN 1009 a été confirmé sur mgmt-03,
 mgmt-02, top-sw1 (`Po100`) et core01 (`Po100`). Les VMs du cluster `k8s-shared` se
 branchent sur `vmbr1` avec le tag 1009 ; le worker GPU ajoute une seconde NIC
-taggée 2206 (`BC:24:11:22:06:51`, `10.194.24.51/24`) pour exposer des services
-sur le réseau ETS via MetalLB L2 (voir [`docs/k8s-shared-gpu-worker.md`](../../docs/k8s-shared-gpu-worker.md)).
+taggée 2206 (`BC:24:11:22:06:51`, sans IP) pour exposer des services sur le
+réseau ETS via MetalLB L2 (`10.194.24.51` est le VIP du service omniroute,
+`.70-79` le pool GPU). Voir [`docs/k8s-shared-gpu-worker.md`](../../docs/k8s-shared-gpu-worker.md).
 Le VLAN 2206 a été créé manuellement sur mgmt-02/mgmt-03 et ajouté au trunk
 `top-sw1 Po100` le 2026-11-28 (les switches de management ne sont pas dans l'inventaire
 Ansible ; le banner « managed by Ansible » de top-sw1 signifie que ce changement

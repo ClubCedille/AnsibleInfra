@@ -14,7 +14,7 @@ KFD et `/dev/dri/renderD128` présents. Cluster `k8s-shared` `14/14`, nœud `Rea
 | Élément | Valeur |
 | --- | --- |
 | VM | VMID `1009018`, `k8s-shared-gpu-worker-0`, 8 vCPU / 8 GiB, disque `local-lvm:80` |
-| Réseau | `net0` virtio sur `vmbr1` tag `1009`, MAC `BC:24:11:EE:AC:28`, IP fixe `10.5.9.99/24` via `10.5.9.1` ; `net1` virtio sur `vmbr1` tag `2206`, MAC `BC:24:11:22:06:51`, IP `10.194.24.51/24` (voir ci-dessous) |
+| Réseau | `net0` virtio sur `vmbr1` tag `1009`, MAC `BC:24:11:EE:AC:28`, IP fixe `10.5.9.99/24` via `10.5.9.1` ; `net1` virtio sur `vmbr1` tag `2206`, MAC `BC:24:11:22:06:51`, **sans IP** (voir ci-dessous) |
 | Hôte | PVE autonome `10.194.24.101`, OVMF + `agent: enabled=1,type=virtio` |
 | Image | ISO Talos **1.13.11** générée via preset Omni `k8s-shared-gpu` |
 | Extensions | `siderolabs/amdgpu`, `siderolabs/amd-ucode`, `siderolabs/intel-ucode`, `siderolabs/qemu-guest-agent` |
@@ -47,13 +47,15 @@ MetalLB en mode L2 :
 3. **VM `1009018`** : `net1` hotplugée,
    `virtio=BC:24:11:22:06:51,bridge=vmbr1,tag=2206` (aucun reboot nécessaire).
 4. **Talos** (ConfigPatch Omni, appliqué à chaud) : alias `vlan2206` par MAC,
-   adresse `10.194.24.51/24`, et **policy routing** — la règle
-   `RoutingRuleConfig` (priorité 100) envoie tout trafic source
-   `10.194.24.0/24` dans la table 220, qui contient la route connectée et la
-   passerelle `.1` via `ens19`. La route par défaut de la table `main` reste
-   `10.5.9.1` : il n'y a pas de seconde default route globale. Le kubelet est
-   explicitement fixé sur `10.5.9.0/24` (`nodeIP.validSubnets`) pour éviter la
-   multihoming.
+   **aucune IP sur `ens19`** — `10.194.24.51` est le VIP du service
+   `omniroute-external` déployé dans `k8s-shared` (#835), qui cible ce même
+   nœud via le label `cedille.club/internal-service=omniroute`. La policy
+   routing reste nécessaire : la règle `RoutingRuleConfig` (priorité 100)
+   envoie tout trafic source `10.194.24.0/24` (VIP MetalLB, y compris `.51`)
+   dans la table 220, qui contient la route connectée et la passerelle `.1`
+   via `ens19`. La route par défaut de la table `main` reste `10.5.9.1` : il
+   n'y a pas de seconde default route globale. Le kubelet est explicitement
+   fixé sur `10.5.9.0/24` (`nodeIP.validSubnets`) pour éviter la multihoming.
 5. **MetalLB** : le pool `gpu-2206-ip` (`10.194.24.70-79`) et le
    `L2Advertisement` associé, limités au label `etsmtl.club/vlan2206: "true"`
    et à l'interface `ens19`, sont définis dans
@@ -65,10 +67,13 @@ MetalLB en mode L2 :
 Vérification :
 
 ```bash
-ssh root@10.194.24.101 'ping -c 3 10.194.24.51'
-talosctl -n 10.5.9.99 get addresses | grep 10.194.24.51
+# Aucune IP v4 sur ens19 (seulement le link-local) :
+talosctl -n 10.5.9.99 get addresses | grep ens19
+# Règle source 10.194.24.0/24 -> table 220 et routes de cette table :
 talosctl -n 10.5.9.99 get routingrules
-talosctl -n 10.5.9.99 get routes | grep '^.*220/inet4'
+talosctl -n 10.5.9.99 get routes | grep '220/inet4'
+# Le VIP omniroute répond quand ses pods sont Ready :
+curl -sS -o /dev/null -w '%{http_code}\n' http://10.194.24.51:20128/v1/models
 ```
 
 ### Commandes de génération (reproductibles)

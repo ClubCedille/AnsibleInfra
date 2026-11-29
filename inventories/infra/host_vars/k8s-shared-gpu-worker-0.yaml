@@ -21,14 +21,14 @@ vm_nets:
     ip: 10.5.9.99
     netmask: 24
   # VLAN 2206 (réseau ETS 10.194.24.0/24) : exposition des services GPU via
-  # MetalLB L2Advertisement. Pas de route par défaut sur cette interface :
-  # Talos route les flux sourcés 10.194.24.0/24 via la table 220 (cf.
-  # playbooks/omni/k8s-shared-gpu-node.yaml et docs/k8s-shared-gpu-worker.md).
+  # MetalLB L2Advertisement. Pas d'IP sur cette interface : 10.194.24.51 est
+  # le VIP du service omniroute-external (k8s-shared #835). Pas de route par
+  # défaut globale non plus : Talos route les flux sourcés 10.194.24.0/24
+  # (VIP MetalLB) via la table 220 (cf. playbooks/omni/k8s-shared-gpu-node.yaml
+  # et docs/k8s-shared-gpu-worker.md).
   - bridge: vmbr1
     vlan: 2206
     mac: "BC:24:11:22:06:51"
-    ip: 10.194.24.51
-    netmask: 24
 
 # Image Talos 1.13.11 générée par Omni (preset "k8s-shared-gpu"), extensions :
 # siderolabs/amdgpu, siderolabs/amd-ucode, siderolabs/intel-ucode,
