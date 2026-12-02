@@ -1,0 +1,6 @@
+---
+# Nœud backup au repos (équivalent advskew 100 de opnsense02).
+vyos_node_index: 2
+vyos_vrrp_priority: 100
+vyos_syslog_port: 5141
+vyos_hostname: vyos02
