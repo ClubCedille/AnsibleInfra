@@ -1,10 +1,14 @@
 # Migration du `public_network` Ceph vers le VLAN 16 (MTU 9216)
 
-> **Statut : PLAN — non exécuté.** Date : 2026-12-03.
+> **Statut : PLAN VALIDÉ — non exécuté.** Date : 2026-12-03 (relecture et réordonnancement).
 > Objectif : sortir le trafic Ceph public du VLAN 21 (`10.0.21.0/24`, MTU 1500, traversée
 > OPNsense) pour le porter sur un VLAN 16 plat en MTU 9216, direct L2 entre PVE et nœuds
 > Kubernetes. Le `cluster_network` reste `10.0.15.0/24` (déjà 9216) et Corosync reste sur le
 > VLAN 21.
+>
+> ⚠️ **Changement d'ordre validé (2026-12-03) :** la paire VyOS et le **MSS clamping sont
+> déployés et testés avant** toute migration Ceph. Le chemin routé VLAN16 ↔ VLAN21 est ainsi
+> corrigé en amont, ce qui supprime le risque de blackhole TCP DF pendant le dual-homing.
 
 ---
 
@@ -13,7 +17,7 @@
 | Sujet | Décision |
 |---|---|
 | Adressage | IP **statiques** dans la config TalOS/Omni (pas de DHCP) |
-| Passerelle VLAN 16 | **Pas de VRRP maintenant.** `.1` (VRRP) et `.4`/`.5` (VyOS) restent réservés ; déclaration conservée dans `inventories/vyos/group_vars/vyos.yaml` pour une implémentation future. **Rien n'est ajouté aux OPNsense.** |
+| Passerelle VLAN 16 | **VyOS d'abord** : `.1` (VRRP), `.4`/`.5` et le MSS clamping sont activés **avant** la migration Ceph (voir §4bis). Rien n'est ajouté aux OPNsense. |
 | Bascule Ceph | **Dual-homing progressif** : ancien et nouveau `public_network` coexistent, puis retrait de l'ancien |
 | MON | **Ajout d'un 2ᵉ MON par nœud PVE** (ID `pveXXv16`, adresse `10.0.16.1X`) puis retrait des anciens MON un par un — pas de `mon destroy/create` destructif |
 | Chemin routé futur | **MSS clamping sur les deux interfaces VyOS à venir**, confirmé comme nécessaire (voir §7) |
@@ -39,12 +43,33 @@
 toujours au moins 9 MON actifs. Variante recommandée : créer d'abord **7** nouveaux MON
 (15 total, majorité 8, impair), puis le 8ᵉ après la bascule.
 
+### Ordre d'exécution (validé 2026-12-03)
+
+1. **Phase 0bis — VyOS + MSS clamping** (§8) : déployer la paire, activer `.1`/`.4`/`.5` et
+   le clamp MSS dans les deux sens, **tester** le jumbo ↔ 1500.
+2. Phase 0 — validation IP/switch.
+3. Phase 1 — fondations L2 PVE.
+4. Phase 2 — interfaces TalOS statiques.
+5. Phase 3 — dual-homing Ceph + nouveaux MON.
+6. Phase 5 — nettoyage.
+
+### Validation du plan — points traités / ouverts
+
+| Constat | Traitement |
+|---|---|
+| MTU 9216 (VLAN16) → 1500 (VLAN21/OPNsense) : risque de blackhole TCP DF pendant le dual-homing | **Résolu par l'ordre** : VyOS + MSS clamping déployés et testés **avant** la migration Ceph (§8). |
+| `inventories/vyos/group_vars/vyos.yaml` + `templates/config.j2` déclaraient le VLAN16 gateway de façon inconditionnelle | Aligné : le gateway est **activé** dans la PR « VyOS/MSS » de la stack, avant toute migration Ceph. |
+| Aucun template Ansible de `ceph.conf` ni de gestion des MON dans le repo | **Décision** : opérations MON/status manuelles sur PVE via `pvesh`/`pveceph`, documentées dans le runbook (§7) — pas d'Ansible non idempotent. |
+| Croisement ARP/NetBox des plages `.11–.60` | NetBox nécessite le mot de passe Vault absent de la machine de préparation ; script d'extension fourni, à relancer avant exécution. |
+| Noms exacts des configmaps Rook (`rook-ceph-mon-endpoints`) et namespaces des 2 clusters | À confirmer sur place avant la PR « clients » (§7.4). |
+| « Retirer le rôle Ceph de vmbr0 » (§9) | À préciser : `vmbr0` est le bridge management ; l'action réelle est de retirer le CIDR `10.0.21.x` de `public_network`, pas un rôle sur `vmbr0`. |
+
 ## 3. Plan d'adressage `10.0.16.0/24`
 
 | Plage | Affectation |
 |---|---|
-| `.1` | VRRP futur (non déployé) |
-| `.4` / `.5` | VyOS futurs (non déployés, déjà dans `vyos.yaml`) |
+| `.1` | VRRP — **activé en phase 0bis** (avant migration Ceph) |
+| `.4` / `.5` | VyOS physiques — **activés en phase 0bis** |
 | `.10` | NAS (réservé) |
 | `.11`–`.18` | **PVE01–08** — nouveaux MON `pveXXv16` (les anciens MON `pveXX` restent en `10.0.21.5X` pendant la transition) |
 | `.20`–`.33` | k8s-shared (14 nœuds, `gpu-worker-0` inclus) |
@@ -150,7 +175,7 @@ Rollback à chaque étape : remettre l'ancien CIDR dans `public_network`, rétab
 10.0.21.x, remonter les clients, recréer un MON supprimé avec `pvesh create ... --mon-address
 10.0.21.5X`.
 
-## 8. Phase 4 — VyOS futur : MSS clamping (à implémenter le moment venu)
+## 8. Phase 0bis — VyOS + MSS clamping (À EXÉCUTER EN PREMIER)
 
 Le chemin routé entre le VLAN 16 (9216) et les réseaux 1500 sera nécessaire plus tard.
 La fragmentation/défragmentation ne règle pas le blackhole pour du TCP avec bit DF : il faut
