@@ -1,0 +1,42 @@
+---
+# Worker GPU de k8s-shared, hébergé sur le PVE autonome 10.194.24.101
+# (pve01.algoets.etsmtl.club) relié au reste du cluster par le VLAN 1009.
+# Ce n'est PAS un nœud de OneBigCluster : provisionné en SSH/qm (pas via
+# l'API Proxmox de 10.0.21.51 utilisée par les autres host_vars).
+# Volontairement hors du groupe [k8s_shared_workers] de hosts.ini : le VLAN 247
+# (vm_net_public_vlan du group_vars) n'existe pas sur l'hôte B.
+vm_id: 1009018
+vm_name: k8s-shared-gpu-worker-0
+vm_proxmox_node: pve01
+
+vm_cpu_cores: 8
+vm_memory_mb: 8192
+vm_disk_device: scsi0
+vm_disk_size: 80G
+
+vm_nets:
+  - bridge: vmbr1
+    vlan: 1009
+    mac: "BC:24:11:EE:AC:28"
+    ip: 10.5.9.99
+    netmask: 24
+  # VLAN 2206 (réseau ETS 10.194.24.0/24) : exposition des services GPU via
+  # MetalLB L2Advertisement. Pas d'IP sur cette interface : 10.194.24.51 est
+  # le VIP du service omniroute-external (k8s-shared #835). Pas de route par
+  # défaut globale non plus : chaque VIP MetalLB (.51, .70-.79) a une règle
+  # source /32 vers la table 220 (cf. playbooks/omni/k8s-shared-gpu-node.yaml
+  # et docs/k8s-shared-gpu-worker.md).
+  - bridge: vmbr1
+    vlan: 2206
+    mac: "BC:24:11:22:06:51"
+
+# Image Talos 1.13.11 générée par Omni (preset "k8s-shared-gpu"), extensions :
+# siderolabs/amdgpu, siderolabs/amd-ucode, siderolabs/intel-ucode,
+# siderolabs/qemu-guest-agent. Schematic :
+# 3b6f8a967c5d0bff3baadbcc9f33c3f6d25c56847d23f8d6596746b48e3dab61
+vm_talos_iso_filename: "talos-1.13.11-k8s-shared-gpu-amd64.iso"
+
+# Pas de VLAN public 247 sur l'hôte B.
+vm_net_public_vlan: null
+
+omni_machine_uuid: "73f92437-0f8f-433e-bf50-d8173e803e4f"

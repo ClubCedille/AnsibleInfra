@@ -100,9 +100,6 @@ vyos_networks:
     subnet: 10.5.9.0/24
     vip: 10.5.9.1
     vrid: 5
-    # ✅ REPLI ACTIVÉ (2026-12-01) : .4 = k8s-shared-worker-5 et .5 =
-    # k8s-shared-controlplane-3 (static map etcd "pinned", incident 2026-09-12).
-    # On ne déplace pas ces VMs : les VyOS prennent .8/.9.
     router_ip_01: 10.5.9.8
     router_ip_02: 10.5.9.9
     description: k8s09 shared (repli .8/.9, anciens .4/.5 conservés par les VMs)
