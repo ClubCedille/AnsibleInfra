@@ -64,6 +64,13 @@ pve_vlans_desired:
     mtu: 9216
     netbox_name: "ceph-storage"
     netbox_prefix: "10.0.15.0/24"
+  - id: 16
+    comment: "CEPH public - MTU 9216"
+    mtu: 9216
+    netbox_name: "ceph-public"
+    netbox_prefix: "10.0.16.0/24"
+    # ⚠️ Prérequis opérateur : `switchport trunk allowed vlan add 16` sur les ports
+    # trunk NX-OS vers les PVE et les hôtes k8s (hors périmètre de ce playbook).
   - id: 21
     comment: "LAN management"
     netbox_name: "lan-management"

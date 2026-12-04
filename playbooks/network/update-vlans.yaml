@@ -80,6 +80,21 @@
       loop_control:
         label: "{{ pve_trunk_bridge }}.{{ item.id }} — {{ item.comment }}"
 
+    - name: Ensure Ceph public IP 10.0.16.1X on vmbr1.16 (PVE01-08)
+      community.proxmox.proxmox_node_network:
+        api_host: "{{ ansible_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_password: "{{ pve_api_password }}"
+        node: "{{ inventory_hostname | split('.') | first }}"
+        state: present
+        iface: "{{ pve_trunk_bridge }}.16"
+        iface_type: vlan
+        autostart: true
+        mtu: 9216
+        address: "10.0.16.{{ (inventory_hostname | split('.') | first | regex_replace('^pve', '') | int) + 10 }}/24"
+        comments: "CEPH public - MTU 9216"
+      when: inventory_hostname | split('.') | first | regex_replace('^pve', '') | int <= 8
+
     - name: Check for pending staged changes before applying
       community.proxmox.proxmox_node_network_info:
         api_host: "{{ ansible_host }}"
