@@ -1,0 +1,45 @@
+---
+# Contrôles LECTURE SEULE du VLAN 16 avant/apres la migration Ceph.
+# Usage : ansible-playbook -i inventories/infra/hosts.ini playbooks/ceph/vlan16-checks.yaml
+- name: Verifier le chemin jumbo et l'etat Ceph
+  hosts: pve
+  gather_facts: false
+  become: true
+  tasks:
+    - name: MTU de vmbr1.16
+      ansible.builtin.command: cat /sys/class/net/vmbr1.16/mtu
+      register: mtu
+      changed_when: false
+      failed_when: mtu.stdout | trim != '9216'
+
+    - name: IP Ceph public de ce noeud
+      ansible.builtin.command: "ip -br addr show dev vmbr1.16"
+      register: addr
+      changed_when: false
+
+    - name: Afficher MTU et IP
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} : mtu={{ mtu.stdout | trim }} / {{ addr.stdout | trim }}"
+
+    - name: Jumbo ping vers pve02 (depuis pve01 seulement)
+      ansible.builtin.command: "ping -M do -s 9188 -c 2 10.0.16.12"
+      register: jumbo
+      changed_when: false
+      when: inventory_hostname == 'pve01.mgmt.etsmtl.club'
+
+    - name: Etat Ceph (un seul noeud)
+      ansible.builtin.command: ceph -s
+      register: ceph_status
+      changed_when: false
+      when: inventory_hostname == groups['pve'][0]
+
+    - name: MON map (un seul noeud)
+      ansible.builtin.command: ceph mon dump
+      register: mon_dump
+      changed_when: false
+      when: inventory_hostname == groups['pve'][0]
+
+    - name: Resume Ceph
+      ansible.builtin.debug:
+        msg: "{{ ceph_status.stdout_lines | select('search', 'health|mon|osd') | list }}"
+      when: ceph_status is defined
