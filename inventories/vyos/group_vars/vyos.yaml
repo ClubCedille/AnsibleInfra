@@ -8,6 +8,13 @@
 
 vyos_domain: prod.etsmtl.club
 
+# Garde-fous de préconfig (revue PR #128) : tout est désactivé jusqu'au cutover T0.
+# La tâche d'activation dédiée retire ces `disable`/met à false au moment T.
+vyos_vrrp_enabled: false
+vyos_dhcp_enabled: false
+vyos_ospf_enabled: false
+vyos_nat_enabled: false
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Hauteur de bascule : VRRP + conntrack-sync
 # ─────────────────────────────────────────────────────────────────────────────
@@ -162,7 +169,7 @@ vyos_networks:
     vrid: 1
     router_ip_01: 142.137.247.104
     router_ip_02: 142.137.247.105
-    description: WAN (VIP .101 conservée,IPs physique .102/.3 libérées)
+    description: "WAN (VIP .101 conservee, IPs physiques .102/.103 liberees)"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Liens distants conservés
@@ -193,13 +200,15 @@ vyos_services:
   dhcp:
     mode: active-passive
     ha_port: 647
+    name_servers: [10.0.48.11, 10.0.48.12] # VM DNS dédiées (VLAN 48)
+    domain_name: etsmtl.club
     ranges:
-      k8s03: { start: 10.10.1.130, stop: 10.10.1.254, router: 10.10.1.129 }
-      k8s09: { start: 10.5.9.10, stop: 10.5.9.254, router: 10.5.9.1 }
-      k8s10: { start: 10.5.10.10, stop: 10.5.10.254 }
-      cicd: { start: 10.0.40.10, stop: 10.0.40.254 }
-      monitoring: { start: 10.0.45.10, stop: 10.0.45.254 }
-      utilitaires: { start: 10.0.48.10, stop: 10.0.48.254 }
+      k8s03: { subnet_id: 3, start: 10.10.1.130, stop: 10.10.1.254, router: 10.10.1.129 }
+      k8s09: { subnet_id: 9, start: 10.5.9.11, stop: 10.5.9.254, router: 10.5.9.1 }
+      k8s10: { subnet_id: 10, start: 10.5.10.10, stop: 10.5.10.254, router: 10.5.10.1 }
+      cicd: { subnet_id: 40, start: 10.0.40.10, stop: 10.0.40.254, router: 10.0.40.1 }
+      monitoring: { subnet_id: 45, start: 10.0.45.10, stop: 10.0.45.254, router: 10.0.45.1 }
+      utilitaires: { subnet_id: 48, start: 10.0.48.10, stop: 10.0.48.254, router: 10.0.48.1 }
     static_mappings:
       k8s-shared-controlplane-0: { mac: "bc:24:11:80:50:42", ip: 10.5.9.6 }
       k8s-shared-controlplane-1: { mac: "bc:24:11:e8:16:6a", ip: 10.5.9.7 }
@@ -231,6 +240,9 @@ vyos_services:
     vyos_link: true # VRRP VIP .1 + physiques .4/.5 (pattern standard)
   nat:
     outbound_vip: 142.137.247.101
+    # VLANs autorises a sortir (decision revue #128). 16 = L2 Ceph, pas de NAT.
+    # ⚠️ 1009 figure dans la liste et est aussi annonce decommissionner : a trancher.
+    nat_vlans: [lan, cicd, monitoring, utilitaires, k8s09, k8spoc]
     port_forward:
       listen_port: 8081
       target: 10.0.21.248
@@ -241,11 +253,10 @@ vyos_services:
 # OSPF sur les liens de peering (area 0 + MD5)
 # ─────────────────────────────────────────────────────────────────────────────
 vyos_ospf:
-  process_id: 1
   area: "0"
-  router_id_key: vip # router-id = VIP du premier lien de peering
-  passive_interface_default: true
+  # router-id unique par nœud (host_vars), sinon adjacences instables entre vyos01/02.
   interfaces: [eth0.63, eth0.64, eth0.65]
+  network_type: broadcast # /29 avec 3 routeurs : pas de point-to-point
   authentication:
     type: md5
     #   Remplacer par une string chiffrée via :
