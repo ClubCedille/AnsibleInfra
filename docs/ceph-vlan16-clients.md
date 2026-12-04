@@ -11,7 +11,7 @@ Sur **chaque** nœud PVE, ajouter les nouveaux MON à `mon_host` dans `/etc/pve/
 
 ```ini
 [global]
-mon_host = 10.0.21.51 10.0.21.52 ... 10.0.21.58 10.0.16.10 10.0.16.11 ... 10.0.16.18
+mon_host = 10.0.21.51 10.0.21.52 10.0.21.53 10.0.21.54 10.0.21.55 10.0.21.56 10.0.21.57 10.0.21.58 10.0.16.10 10.0.16.11 10.0.16.12 10.0.16.13 10.0.16.14 10.0.16.15 10.0.16.16 10.0.16.17 10.0.16.18
 ```
 
 Puis vérifier les storages qui portent un `monhost` explicite :
@@ -30,51 +30,65 @@ mount -o remount /mnt/pve/CephFS
 
 Contrôle : `ceph -s` → `HEALTH_OK`, `ceph mon dump` → quorum stable.
 
-## 2. Rook — clusters `shared` et `poc`
+## 2. Rook — clusters `shared` et `poc` (mode **external**)
 
-⚠️ **À confirmer sur place avant exécution :** noms exacts des configmaps/secrets et
-namespaces des deux clusters. L'opérateur Rook peut réconcilier `rook-ceph-mon-endpoints` :
-vérifier qui possède la ressource avant de la patcher.
+Ceph est déployé sur les nœuds Proxmox ; les clusters k8s y accèdent en **mode externe**.
+L'opérateur et les resources de cluster vivent dans le namespace **`rook-ceph-external`**
+(pas `rook-ceph`, qui héberge uniquement le contrôleur CSI et l'opérateur Rook).
 
-Ressources à mettre à jour avec les **17 endpoints** (8 anciens + 9 nouveaux) :
+**Contextes kubectl** (vérifier avec `kubectl config get-contexts`) :
 
-| Ressource | Champ |
-|---|---|
-| `rook-ceph-mon-endpoints` | `data` (liste `name=ip:port`) |
-| `rook-ceph-mon-endpoints` | `csi-cluster-config-json` |
-| secret `rook-ceph-mon` | `mon_host` |
-| `rook-ceph-csi-config` / `csi-cluster-config-json` | endpoints |
+| Cluster | contexte kubectl | namespace Ceph |
+|---|---|---|
+| shared | `cedille-k8s-shared` | `rook-ceph-external` |
+| poc | `omni-k8s-poc` | `rook-ceph-external` |
 
-Procédure (exemple, à adapter au namespace réel) :
+**Ressources à patcher** (confirmées sur les 2 clusters, 2026-12-03) :
+
+| Ressource | type | champ à ajouter |
+|---|---|---|
+| `rook-ceph-mon-endpoints` | ConfigMap (ns `rook-ceph-external`) | `data` (liste `name=ip:6789`) **et** `csi-cluster-config-json` (monitors) |
+| `rook-ceph-config` | Secret (ns `rook-ceph-external`) | `mon_host` (format `v2:ip:3300,v1:ip:6789`) |
+
+> ⚠️ Le CM `rook-ceph-mon-endpoints` est **possédé** par le CephCluster `rook-ceph-external`
+> (`ownerReferences` + finalizer `ceph.rook.io/disaster-protection`) : l'opérateur peut le
+> réconcilier. Vérifier qui détient la ressource avant de patcher ; si réconcilié, patcher
+> plutôt le CephCluster CR.
+>
+> ⚠️ **`rook-csi-config` n'existe PAS** en mode external (c'est une resource du mode in-tree) :
+> ne pas tenter de la patcher. La config CSI est dans `csi-cluster-config-json` du CM ci-dessus.
+
+Procédure par cluster (exemple **shared** ; répéter avec `--context omni-k8s-poc` pour poc) :
 
 ```bash
-kubectl -n rook-ceph get cm rook-ceph-mon-endpoints -o yaml
-kubectl -n rook-ceph patch cm rook-ceph-mon-endpoints --type merge -p '<patch>'
-kubectl -n rook-ceph patch secret rook-ceph-mon --type merge -p '<patch>'
-kubectl -n rook-ceph rollout restart deploy/rook-ceph-operator
-kubectl -n rook-ceph rollout restart deploy/csi-rbdplugin-provisioner daemonset/csi-rbdplugin
-kubectl -n rook-ceph rollout restart deploy/csi-cephfsplugin-provisioner daemonset/csi-cephfsplugin
+CTX=cedille-k8s-shared
+NS=rook-ceph-external
+
+# 0. Qui possède le CM (confirmer l'owner)
+kubectl --context $CTX -n $NS get cm rook-ceph-mon-endpoints -o jsonpath='{.metadata.ownerReferences[0].kind}/{.metadata.ownerReferences[0].name}'
+
+# 1. Sauvegarde avant modification
+kubectl --context $CTX -n $NS get cm rook-ceph-mon-endpoints -o yaml > rook-mon-endpoints.$CTX.bak
+kubectl --context $CTX -n $NS get secret rook-ceph-config -o yaml > rook-ceph-config.$CTX.bak
+
+# 2. Patch du CM : ajouter les 9 MON VLAN16 aux 8 existants
+#    data: append "pve01v16=10.0.16.11:6789,...,pve08v16=10.0.16.18:6789,nas01v16=10.0.16.10:6789"
+#    csi-cluster-config-json: ajouter les 9 adresses à "monitors"
+kubectl --context $CTX -n $NS edit cm rook-ceph-mon-endpoints
+
+# 3. Patch du secret mon_host (decoder, append, re-encoder)
+kubectl --context $CTX -n $NS get secret rook-ceph-config -o json \
+  | python3 -c "import json,sys,base64; d=json.load(sys.stdin); print(base64.b64decode(d['data']['mon_host']).decode())"
+#    → ajouter ",[v2:10.0.16.11:3300,v1:10.0.16.11:6789],...,pve08v16,nas01v16"
+kubectl --context $CTX -n $NS edit secret rook-ceph-config   # (re-encoder base64)
+
+# 4. Restart des pods CSI (rechargement de la config)
+kubectl --context $CTX -n rook-ceph rollout restart deploy ceph-csi-controller-manager
+kubectl --context $CTX -n rook-ceph rollout restart deploy rook-ceph.rbd.csi.ceph.com-ctrlplugin rook-ceph.cephfs.csi.ceph.com-ctrlplugin
+kubectl --context $CTX -n rook-ceph rollout restart ds rook-ceph.rbd.csi.ceph.com-nodeplugin rook-ceph.cephfs.csi.ceph.com-nodeplugin
+
+# 5. Contrôles
+kubectl --context $CTX -n $NS get cm rook-ceph-mon-endpoints -o jsonpath='{.data.data}'
+kubectl --context $CTX -n rook-ceph get pods   # toutes Running
+# Test : crée un PVC RBD éphémère, écrit, lit, supprime
 ```
-
-Le client noyau CephFS suit le monmap automatiquement : valider sur **un** nœud avant
-généralisation (`mount | grep ceph`, `ceph -s` depuis le nœud).
-
-## 3. Nœuds Talos / `gpu-worker-0`
-
-Les NIC VLAN16 sont ajoutées en PR3. Vérifier, pour chaque nœud, que :
-
-- l'IP `10.0.16.x` est active avec MTU 9216 (`talosctl -n <ip> get links`) ;
-- aucun `default` n'a été ajouté via cette interface (`talosctl -n <ip> get routes`) ;
-- un jumbo ping L2 vers un PVE (`ping -M do -s 9188 10.0.16.11`) passe — y compris depuis
-  `k8s-shared-gpu-worker-0`.
-
-## 4. Critère de sortie
-
-Aucun client ne dépend **uniquement** de `10.0.21.x` : `mon_host`, configmaps Rook, secrets CSI
-et `/etc/pve/storage.cfg` contiennent tous les nouveaux endpoints. À ce moment seulement,
-passer à l'étape 4 du plan (swap d'ordre + rolling restart unique).
-
-## 5. Rollback
-
-Remettre les anciens `mon_host`/`monhost` et configmaps à leur état initial, redémarrer les
-contrôleurs CSI, remonter CephFS. Les nouveaux MON restent en place (ils font partie du quorum).
