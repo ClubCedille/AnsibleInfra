@@ -1,10 +1,25 @@
 ---
 # Contrôles LECTURE SEULE du VLAN 16 avant/apres la migration Ceph.
+# - Bloquants (echec = le play est en erreur) : MTU 9216, jumbo ping du maillage PVE.
+# - Informatifs (rapportés, ne font pas echouer) : TCP 3300/6789 vers les MON,
+#   etat Ceph, quorum — ils echouent avant la migration, c'est normal.
 # Usage : ansible-playbook -i inventories/infra/hosts.ini playbooks/ceph/vlan16-checks.yaml
 - name: Verifier le chemin jumbo et l'etat Ceph
   hosts: pve
   gather_facts: false
   become: true
+  vars:
+    # MON publics attendus (plan §3) : .10 = nas01, .11-.18 = pve01v16..pve08v16
+    ceph_mon_public:
+      - 10.0.16.10
+      - 10.0.16.11
+      - 10.0.16.12
+      - 10.0.16.13
+      - 10.0.16.14
+      - 10.0.16.15
+      - 10.0.16.16
+      - 10.0.16.17
+      - 10.0.16.18
   tasks:
     - name: MTU de vmbr1.16
       ansible.builtin.command: cat /sys/class/net/vmbr1.16/mtu
@@ -21,12 +36,38 @@
       ansible.builtin.debug:
         msg: "{{ inventory_hostname }} : mtu={{ mtu.stdout | trim }} / {{ addr.stdout | trim }}"
 
-    - name: Jumbo ping vers pve02 (depuis pve01 seulement)
-      ansible.builtin.command: "ping -M do -s 9188 -c 2 10.0.16.12"
+    # Maillage : chaque PVE ping en jumbo TOUS les autres PVE du groupe (pas seulement pve01->pve02).
+    - name: Jumbo ping vers les autres PVE (maillage)
+      ansible.builtin.command: "ping -M do -s 9188 -c 2 10.0.16.{{ (item | split('.') | first | regex_replace('^pve', '') | int) + 10 }}"
+      loop: "{{ groups['pve'] | select('ne', inventory_hostname) | list }}"
+      loop_control:
+        label: "{{ item | split('.') | first }}"
       register: jumbo
       changed_when: false
-      when: inventory_hostname == 'pve01.mgmt.etsmtl.club'
+      failed_when: false  # gate suivante : on rapporte TOUTES les paires, pas seulement la 1re
+    - name: Echec si un jumbo ping du maillage a echoue
+      ansible.builtin.fail:
+        msg: "Jumbo ping echoue (perte 100%) vers: {{ jumbo.results | selectattr('rc', 'ne', 0) | map(attribute='item') | list }}"
+      when: jumbo.results is defined and jumbo.results | selectattr('rc', 'ne', 0) | list | length > 0
 
+    # TCP 3300 (client) / 6789 (peering) vers chaque MON, depuis chaque PVE.
+    # /dev/tcp (bash) : aucune dependance nc/netcat. Perte totale avant la migration = rapport, pas echec.
+    - name: TCP 3300/6789 vers les MON publics
+      ansible.builtin.command: "timeout 3 bash -c '</dev/tcp/{{ item }}/3300' && echo 3300-ok ; timeout 3 bash -c '</dev/tcp/{{ item }}/6789' && echo 6789-ok"
+      loop: "{{ ceph_mon_public }}"
+      register: mon_tcp
+      changed_when: false
+      failed_when: false
+
+    - name: Resume TCP MON
+      ansible.builtin.debug:
+        # stdout est un string ("non-zero return code") quand le port est fermé : on filtre par dict
+        msg: >-
+          {{ inventory_hostname }} : {{ mon_tcp.results
+          | selectattr('stdout', 'matching', dict) | map(attribute='stdout') | map('trim') | list
+          }}
+
+    # Etat Ceph : collecte sur un seul noeud, affiche TOUTES les reponses (etait collecte sans validation).
     - name: Etat Ceph (un seul noeud)
       ansible.builtin.command: ceph -s
       register: ceph_status
@@ -39,7 +80,23 @@
       changed_when: false
       when: inventory_hostname == groups['pve'][0]
 
+    - name: Quorum Ceph (un seul noeud)
+      ansible.builtin.command: ceph quorum_status --format json
+      register: quorum_status
+      changed_when: false
+      when: inventory_hostname == groups['pve'][0]
+
     - name: Resume Ceph
       ansible.builtin.debug:
         msg: "{{ ceph_status.stdout_lines | select('search', 'health|mon|osd') | list }}"
-      when: ceph_status is defined
+      when: ceph_status.stdout_lines is defined
+
+    - name: Resume MON dump (noms + public_addr)
+      ansible.builtin.debug:
+        msg: "{{ mon_dump.stdout_lines | select('search', 'mon .|public_addr|name') | list }}"
+      when: mon_dump.stdout_lines is defined
+
+    - name: Resume quorum (taille + membres)
+      ansible.builtin.debug:
+        msg: "quorum_size={{ (quorum_status.stdout | from_json).quorum_size }} / {{ (quorum_status.stdout | from_json).quorum | list }}"
+      when: quorum_status.stdout_lines is defined
