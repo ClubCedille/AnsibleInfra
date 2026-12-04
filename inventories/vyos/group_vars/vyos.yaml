@@ -166,6 +166,11 @@ vyos_services:
   ceph:
     net: ceph-public # subnet/VLAN/MTU : vm_nets (host_vars)
     vyos_link: true # VRRP VIP .1 + physiques .4/.5 (pattern standard)
+    # Phase 5 : lien route + clamp MSS des SYN TCP (desactive par defaut).
+    mss: 1460 # 1500 - 40 ; a ajuster si tout le chemin passe en MTU 9216
+    # Interfaces d'ENTREE des clients S3 externes (policy route VyOS matche sur l'ingress).
+    # LAN 21 + Infra ETS 2206 + WireGuard ; ajouter eth1 si acces WAN direct est prevu.
+    mss_out_interfaces: [eth0.21, eth0.2206, wg0]
   nat:
     # translation = VIP du net `wan` dans vm_nets (host_vars) — pas dupliquée ici.
     # VLANs autorises a sortir (decision revue #128). 16 = L2 Ceph, pas de NAT.

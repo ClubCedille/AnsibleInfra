@@ -11,6 +11,9 @@
       les configmaps Rook et les secrets CSI.
 - [ ] `ceph mon dump` : 9 MON (`pve01v16`–`pve08v16` + `nas01v16`), quorum 5, `HEALTH_OK`.
 - [ ] `ceph osd dump` / `ceph osd find` : public addresses en `10.0.16.x`.
+- [ ] RGW : `radosgw-admin realm list` OK, `rgw_frontends` sans `10.0.21.x`, un flux S3 réel
+      (PUT/GET) passe depuis un client de chaque interface d'entrée listée en `mss_out_interfaces`.
+- [ ] Healthchecker et exporter du monitoring : endpoints Ceph re-pointés sur les MON `10.0.16.x`.
 
 ## 2. Quorum et redondance
 
