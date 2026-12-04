@@ -59,8 +59,9 @@
    - Alternatively : désactiver CARP sur les deux (`ifconfig <if> vhid ...` / passage en demotion),
      puis éteindre. **Recommandé : arrêt complet des deux VM** pour éviter tout conflit ARP.
 4. **Activation VRRP** : lever le `disable` des groupes (tâche Ansible dédiée) sur `vyos01`
-   puis `vyos02`. Vérifier `show vrrp` → MASTER sur `vyos01` pour les **14 groupes**
-   (10 hérités + Ceph + 3 peering). Pas de `rfc3768` : on prend la MAC donnée par keepalived,
+   puis `vyos02`. Vérifier `show vrrp` → MASTER sur `vyos01` pour les **11 groupes**
+   (7 hérités + Ceph + 3 peering ; 1003/1010/500 décommissionnés). Pas de `rfc3768` :
+   on prend la MAC donnée par keepalived,
    les GARP sont à valider en lab.
 5. **Contrôles immédiats** (≤ 2 min) :
    - `ping 10.0.21.1`, `ping 142.137.247.1` depuis un hôte du LAN.

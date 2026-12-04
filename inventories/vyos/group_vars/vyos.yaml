@@ -15,6 +15,9 @@ vyos_dhcp_enabled: false
 vyos_ospf_enabled: false
 vyos_nat_enabled: false
 
+# VLANs retires de production (1003, 1010, 500) : ni interface, ni VRRP, ni DHCP, ni regles.
+vyos_decommissioned_interfaces: [eth0.500, eth0.1003, eth0.1010]
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Hauteur de bascule : VRRP + conntrack-sync
 # ─────────────────────────────────────────────────────────────────────────────
@@ -82,6 +85,7 @@ vyos_networks:
     router_ip_01: 10.5.0.4
     router_ip_02: 10.5.0.5
     description: services (k8s inter-nœuds)
+    decommission: true # sortie de production (décision 2026-12-03)
 
   - name: ceph-public
     vlan: 16
@@ -101,6 +105,7 @@ vyos_networks:
     router_ip_01: 10.10.1.132
     router_ip_02: 10.10.1.133
     description: "k8s03 sandbox (sous-réseau non-.0 : .132/.133)"
+    decommission: true # sortie de production (décision 2026-12-03)
 
   - name: k8s09
     vlan: 1009
@@ -119,6 +124,7 @@ vyos_networks:
     router_ip_01: 10.5.10.4
     router_ip_02: 10.5.10.5
     description: k8s10 production-v2
+    decommission: true # sortie de production (décision 2026-12-03)
 
   - name: k8spoc
     vlan: 1300
@@ -203,9 +209,7 @@ vyos_services:
     name_servers: [10.0.48.11, 10.0.48.12] # VM DNS dédiées (VLAN 48)
     domain_name: etsmtl.club
     ranges:
-      k8s03: { subnet_id: 3, start: 10.10.1.130, stop: 10.10.1.254, router: 10.10.1.129 }
       k8s09: { subnet_id: 9, start: 10.5.9.11, stop: 10.5.9.254, router: 10.5.9.1 }
-      k8s10: { subnet_id: 10, start: 10.5.10.10, stop: 10.5.10.254, router: 10.5.10.1 }
       cicd: { subnet_id: 40, start: 10.0.40.10, stop: 10.0.40.254, router: 10.0.40.1 }
       monitoring: { subnet_id: 45, start: 10.0.45.10, stop: 10.0.45.254, router: 10.0.45.1 }
       utilitaires: { subnet_id: 48, start: 10.0.48.10, stop: 10.0.48.254, router: 10.0.48.1 }
@@ -241,7 +245,8 @@ vyos_services:
   nat:
     outbound_vip: 142.137.247.101
     # VLANs autorises a sortir (decision revue #128). 16 = L2 Ceph, pas de NAT.
-    # ⚠️ 1009 figure dans la liste et est aussi annonce decommissionner : a trancher.
+    # 1009 (k8s09) RESTE en production et garde son NAT.
+    # Sortent de production : 1003 (k8s03), 1010 (k8s10), 500 (services) -> plus de NAT.
     nat_vlans: [lan, cicd, monitoring, utilitaires, k8s09, k8spoc]
     port_forward:
       listen_port: 8081

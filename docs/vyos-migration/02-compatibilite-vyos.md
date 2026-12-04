@@ -152,7 +152,8 @@ d'un build à l'autre (le passage au nouveau firewall nftables en est la preuve)
 
 - [ ] Build ISO/qcow2 avec la liste de packages ci-dessus + épinglage du ref.
 - [ ] Boot QEMU : cloud-init crée le user + clé SSH + IP mgmt ; Ansible `vyos.vyos` se connecte.
-- [ ] VRRP : **13 groupes** (10 historiques + Ceph + 3 peering), mêmes vrid, priority 200/100,
+- [ ] VRRP : **11 groupes** (7 hérités + Ceph + 3 peering ; 1003/1010/500 décommissionnés),
+      mêmes vrid, priority 200/100,
       sync-group unique, `show vrrp`.
 - [ ] conntrack-sync sur VLAN 254 /30 en unicast, `show conntrack-sync status/statistics`.
 - [ ] DHCP Kea **active-passive** : ranges, **4 static mappings etcd**, options, TCP 647 sur VLAN 254.
