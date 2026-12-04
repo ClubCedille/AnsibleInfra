@@ -6,9 +6,12 @@
 > Kubernetes. Le `cluster_network` reste `10.0.15.0/24` (déjà 9216) et Corosync reste sur le
 > VLAN 21.
 >
-> ⚠️ **Changement d'ordre validé (2026-12-03) :** la paire VyOS et le **MSS clamping sont
-> déployés et testés avant** toute migration Ceph. Le chemin routé VLAN16 ↔ VLAN21 est ainsi
-> corrigé en amont, ce qui supprime le risque de blackhole TCP DF pendant le dual-homing.
+> ⚠️ **Ordre validé en revue (2026-12-03) :** la **création du VLAN 16** (NX-OS + PVE) est la
+> première étape exécutée. Le VLAN 16 reste **plat L2 sans gateway** pendant toute la migration
+> Ceph : PVE, nœuds k8s et `gpu-worker-0` ont une patte L2, donc **aucun flux Ceph ne traverse
+> VyOS**. Le lien routé VLAN16 ↔ VLAN21 et le **MSS clamping sont repoussés à la toute fin**
+> (besoin des clients S3 externes) — la migration Ceph ne dépend donc **pas** des portes
+> go/no-go du big-bang VyOS (#128).
 
 ---
 
@@ -17,10 +20,11 @@
 | Sujet | Décision |
 |---|---|
 | Adressage | IP **statiques** dans la config TalOS/Omni (pas de DHCP) |
-| Passerelle VLAN 16 | **VyOS d'abord** : `.1` (VRRP), `.4`/`.5` et le MSS clamping sont activés **avant** la migration Ceph (voir §4bis). Rien n'est ajouté aux OPNsense. |
-| Bascule Ceph | **Dual-homing progressif** : ancien et nouveau `public_network` coexistent, puis retrait de l'ancien |
-| MON | **Ajout d'un 2ᵉ MON par nœud PVE** (ID `pveXXv16`, adresse `10.0.16.1X`) puis retrait des anciens MON un par un — pas de `mon destroy/create` destructif |
-| Chemin routé futur | **MSS clamping sur les deux interfaces VyOS à venir**, confirmé comme nécessaire (voir §7) |
+| Passerelle VLAN 16 | **Aucune gateway pendant la migration** : `.1`/`.4`/`.5` restent réservés dans `vyos.yaml`, à activer avec le big-bang VyOS. Rien n'est ajouté aux OPNsense. |
+| Bascule Ceph | **Dual-homing progressif** : ancien et nouveau `public_network` coexistent ; **swap d'ordre** puis un seul rolling restart des démons, puis retrait de l'ancien CIDR |
+| MON | **8 nouveaux MON `pveXXv16` + `nas01` (9ᵉ, `10.0.16.10`)** → **9 MON, quorum 5**. Création manuelle via `pvesh` (nas01 hors PVE), retrait des anciens un par un **avant** le retrait du CIDR |
+| Opérations MON / `ceph.conf` | **Manuelles** via `pvesh`/`pveceph` et édition de `/etc/pve/ceph.conf` (pmxcfs partagé) — pas de template Ansible non idempotent |
+| Chemin routé futur | **MSS clamping en fin de migration** (§8), pour les clients S3 externes uniquement |
 
 ## 2. Validation documentaire
 
@@ -39,38 +43,40 @@
 
 ### Quorum pendant la transition
 
-8 MON actuels + 8 nouveaux = **16 MON, majorité 9**. Retirer les anciens **un par un** laisse
-toujours au moins 9 MON actifs. Variante recommandée : créer d'abord **7** nouveaux MON
-(15 total, majorité 8, impair), puis le 8ᵉ après la bascule.
+8 MON actuels + 8 nouveaux PVE + **nas01 (9ᵉ)** = **17 MON pendant la transition, majorité 9**.
+Le retrait des anciens MON un par un laisse toujours la majorité du monmap courant. L'état final
+est **9 MON (majorité 5, 4 pannes tolérées)** — contrairement à 8 MON (3 pannes seulement).
+Le vrai facteur limitant reste la redondance des données (réplicas/EC), pas le quorum MON.
 
-### Ordre d'exécution (validé 2026-12-03)
+### Ordre d'exécution (validé en revue 2026-12-03)
 
-1. **Phase 0bis — VyOS + MSS clamping** (§8) : déployer la paire, activer `.1`/`.4`/`.5` et
-   le clamp MSS dans les deux sens, **tester** le jumbo ↔ 1500.
-2. Phase 0 — validation IP/switch.
-3. Phase 1 — fondations L2 PVE.
-4. Phase 2 — interfaces TalOS statiques.
-5. Phase 3 — dual-homing Ceph + nouveaux MON.
-6. Phase 5 — nettoyage.
+1. **Phase 1 — création du VLAN 16** (le seul point de départ) : `pve_vlans_desired` + NX-OS
+   (`--check --diff` puis exécution), jumbo ping entre deux PVE.
+2. Phase 0 — validation croisée ARP/NetBox des plages, vérification switch.
+3. Phase 2 — interfaces TalOS statiques (NIC `tag=16`, MTU 9216, pas de default route).
+4. Phase 3 — dual-homing Ceph, nouveaux MON (dont nas01), bascule clients, **swap d'ordre +
+   rolling restart unique**, retrait des anciens MON puis du CIDR.
+5. Phase 4 — nettoyage config/docs/NetBox.
+6. **Phase 5 — lien routé VyOS + MSS clamping** (à part, après migration Ceph).
 
 ### Validation du plan — points traités / ouverts
 
 | Constat | Traitement |
 |---|---|
-| MTU 9216 (VLAN16) → 1500 (VLAN21/OPNsense) : risque de blackhole TCP DF pendant le dual-homing | **Résolu par l'ordre** : VyOS + MSS clamping déployés et testés **avant** la migration Ceph (§8). |
-| `inventories/vyos/group_vars/vyos.yaml` + `templates/config.j2` déclaraient le VLAN16 gateway de façon inconditionnelle | Aligné : le gateway est **activé** dans la PR « VyOS/MSS » de la stack, avant toute migration Ceph. |
+| MTU 9216 (VLAN16) → 1500 (VLAN21/OPNsense) : risque de blackhole TCP DF pendant le dual-homing | **Évité** : tous les participants ont une patte L2 sur le VLAN16, aucun flux Ceph n'est routé via VyOS pendant la migration. Le routage/MSS est en phase 5. |
+| `inventories/vyos/group_vars/vyos.yaml` + `templates/config.j2` déclarent le VLAN16 gateway | **Garde-fou** : `vyos_vrrp_enabled: false` en préconfig ; `.1`/`.4`/`.5` inactifs jusqu'au big-bang VyOS. |
 | Aucun template Ansible de `ceph.conf` ni de gestion des MON dans le repo | **Décision** : opérations MON/status manuelles sur PVE via `pvesh`/`pveceph`, documentées dans le runbook (§7) — pas d'Ansible non idempotent. |
 | Croisement ARP/NetBox des plages `.11–.60` | NetBox nécessite le mot de passe Vault absent de la machine de préparation ; script d'extension fourni, à relancer avant exécution. |
-| Noms exacts des configmaps Rook (`rook-ceph-mon-endpoints`) et namespaces des 2 clusters | À confirmer sur place avant la PR « clients » (§7.4). |
+| Noms exacts des configmaps Rook (`rook-ceph-mon-endpoints`) et namespaces des 2 clusters | À confirmer sur place avant la PR « clients » (§7 étape 3). |
 | « Retirer le rôle Ceph de vmbr0 » (§9) | À préciser : `vmbr0` est le bridge management ; l'action réelle est de retirer le CIDR `10.0.21.x` de `public_network`, pas un rôle sur `vmbr0`. |
 
 ## 3. Plan d'adressage `10.0.16.0/24`
 
 | Plage | Affectation |
 |---|---|
-| `.1` | VRRP — **activé en phase 0bis** (avant migration Ceph) |
-| `.4` / `.5` | VyOS physiques — **activés en phase 0bis** |
-| `.10` | NAS (réservé) |
+| `.1` | VRRP futur — **non activé** pendant la migration (phase 5) |
+| `.4` / `.5` | VyOS physiques futurs — **non activés** pendant la migration |
+| `.10` | **nas01 — 9ᵉ MON** (store sur SSD, même version Ceph) |
 | `.11`–`.18` | **PVE01–08** — nouveaux MON `pveXXv16` (les anciens MON `pveXX` restent en `10.0.21.5X` pendant la transition) |
 | `.20`–`.33` | k8s-shared (14 nœuds, `gpu-worker-0` inclus) |
 | `.34`–`.46` | k8s-poc (13) |
@@ -138,44 +144,50 @@ Rollback : retirer la NIC et l'entrée machine config.
    `public_network_interface = vmbr1.16` pourra forcer le binding sur le VLAN 16.
    `mon_host` et `[mon.X] public_addr` restent en `10.0.21.x` pour l'instant.
 
-2. Créer les MON du VLAN 16, un par nœud, **`HEALTH_OK` entre chaque** :
+2. Créer les 8 MON du VLAN 16, un par nœud, **`HEALTH_OK` entre chaque** :
    ```bash
    pvesh create /nodes/pve01/ceph/mon/pve01v16 --mon-address 10.0.16.11
    # ... pve08v16 -> 10.0.16.18
-   ceph mon dump ; ceph -s
    ```
+   Puis créer **nas01** manuellement (`10.0.16.10`, pas de `pveceph`/`pvesh` — MON externe) :
+   même version de Ceph, store sur **SSD** (latence fsync), ID `nas01v16`.
+   Vérifier `ceph mon dump ; ceph -s` → 17 MON, majorité 9.
 
-3. Redémarrer les services **non-MON un hôte à la fois** :
+3. Basculer les clients **sans retirer les anciens endpoints** :
+   - PVE : ajouter les mons `10.0.16.1X` à `mon_host`, remonter `/mnt/pve/CephFS`, mettre à jour
+     tout `monhost` explicite dans `/etc/pve/storage.cfg`.
+   - Rook (shared + poc) : confirmer le propriétaire de `rook-ceph-mon-endpoints` (l'opérateur
+     peut réconcilier), patcher `data`, `csi-cluster-config-json` et le secret `rook-ceph-mon`
+     (`mon_host`) avec les 17 endpoints, puis `rollout restart` des operator/ctrlplugins/nodeplugins.
+   - Kernel client CephFS : valider sur un nœud avant généralisation (le monmap est suivi automatiquement).
+   - Vérifier que chaque client atteint chaque hôte OSD en `10.0.16.1X` en L2 (jumbo ping inclus),
+     y compris `gpu-worker-0`.
+
+4. **Swap d'ordre** dans `public_network` (`10.0.16.0/24, 10.0.21.0/24`) puis **un seul** rolling
+   restart des démons non-MON, un hôte à la fois :
    ```bash
    systemctl restart ceph-osd.target ceph-mgr.target ceph-mds.target
-   # + ceph-radosgw@radosgw.pveXX.service
+   systemctl restart ceph-radosgw@radosgw.pveXX.service
    ```
-   Vérifier `ss -tulpn | grep ceph` et `HEALTH_OK` après chaque hôte.
+   Vérifier `ceph osd find/dump`, `ss -tlnp | grep ceph` et `HEALTH_OK` après chaque hôte.
+   Rollback de cette étape : remettre l'ancien ordre et refaire un rolling restart.
 
-4. Basculer les clients **sans retirer les anciens endpoints** :
-   - PVE : ajouter les mons `10.0.16.1X` à `mon_host` et remonter `/mnt/pve/CephFS`.
-   - Rook (shared + poc) : patcher `rook-ceph-mon-endpoints` (`data` +
-     `csi-cluster-config-json`) avec les 16 endpoints, puis `rollout restart` des
-     ctrlplugins/nodeplugins/operator.
-   - Vérifier qu'aucun client ne dépend encore uniquement de `10.0.21.x`.
-
-5. Une fois tous les clients sur le VLAN 16 :
-   ```
-   public_network = 10.0.16.0/24
-   ```
-
-6. Retirer les anciens MON un par un :
+5. Mettre à jour `mon_host` puis détruire les anciens MON **un par un avant de retirer le CIDR**
+   (un ancien MON redémarré hors `public_network` échouerait) :
    ```bash
    pveceph mon destroy pve01     # puis pve02 ... pve08
    ```
-   `HEALTH_OK` entre chaque. Vérification finale : `ceph mon dump` ne contient plus que les
-   `pveXXv16` en `10.0.16.x`.
 
-Rollback à chaque étape : remettre l'ancien CIDR dans `public_network`, rétablir `mon_host`
+6. Retirer `10.0.21.0/24` de `public_network` (nettoyage de config, **plus** de restart de masse).
+   Vérification finale : `ceph mon dump` ne contient que les 9 MON en `10.0.16.x` (`pveXXv16` +
+   `nas01v16`) ; aucune référence résiduelle à `10.0.21.5X` dans `ceph.conf`, `storage.cfg`,
+   les configmaps Rook et les secrets CSI.
+
+Rollback à chaque étape : remettre l'ancien ordre/CIDR dans `public_network`, rétablir `mon_host`
 10.0.21.x, remonter les clients, recréer un MON supprimé avec `pvesh create ... --mon-address
 10.0.21.5X`.
 
-## 8. Phase 0bis — VyOS + MSS clamping (À EXÉCUTER EN PREMIER)
+## 8. Phase 5 — lien routé VyOS + MSS clamping (À LA FIN, après migration Ceph)
 
 Le chemin routé entre le VLAN 16 (9216) et les réseaux 1500 sera nécessaire plus tard.
 La fragmentation/défragmentation ne règle pas le blackhole pour du TCP avec bit DF : il faut
@@ -203,14 +215,30 @@ set policy route CEPH-MSS interface eth0.21
 chemin entier passe en 9216 (MSS 9176). Autoriser également l'ICMP *Fragmentation Needed*
 (Type 3 Code 4) pour que PMTUD fonctionne en secours.
 
+Tests vérifiables (remplacent « tester le jumbo ↔ 1500 ») :
+- `ping -M do -s 1472` passe ; `-s 1473` renvoie un ICMP *frag-needed* (Type 3 Code 4).
+- `tcpdump` d'un **SYN et d'un SYN-ACK** traversant VyOS : MSS 1460 dans les deux sens
+  (vérifier que `tcp flags SYN` matche aussi le SYN-ACK sur la version retenue).
+- `iperf3` TCP dans les deux sens + un flux S3 réel.
+
+Deux policies distinctes (une par interface, une seule règle chacune) sont plus lisibles que
+les règles 10/20 évaluées sur les deux interfaces.
+
+**Routage asymétrique à traiter à ce moment-là** (clients S3 externes) : une requête entre par
+VyOS sur le VLAN16, mais la réponse d'un PVE sourcée en `10.0.16.1X` suivrait la route par
+défaut via VLAN21. Pistes : policy routing source-based sur les PVE (`ip rule from
+10.0.16.0/24 lookup <table>`, `rp_filter=2` sur `vmbr1.16`) ou RGW derrière un VIP/reverse proxy
+côté VyOS. À valider avec les zones firewall.
+
 ⚠️ Le clamp ne agit que sur les **nouvelles** connexions TCP et seulement sur un chemin
 **routé** — il ne corrige pas un décalage MTU sur un lien L2 (d'où le test du §5).
 
-## 9. Phase 5 — Nettoyage
+## 9. Phase 4 — Nettoyage
 
-- Retirer le rôle Ceph de `vmbr0` (le VLAN 21 reste management).
-- NetBox, monitoring, `docs/VLANRegistry.md`, `docs/vyos-migration/*` (porte #8 reste
-  « décidé, non déployé »).
+- Retirer le CIDR `10.0.21.0/24` de `public_network` (pas de « rôle Ceph sur `vmbr0` » — `vmbr0`
+  est le bridge management ; le VLAN 21 reste management).
+- NetBox, monitoring, `docs/VLANRegistry.md`, `docs/vyos-migration/*` (la porte #8 passe à
+  « déployé » seulement au big-bang VyOS, pas pendant la migration Ceph).
 - Aucune modification aux OPNsense.
 
 ## 10. Fichiers IaC à modifier
@@ -220,7 +248,7 @@ chemin entier passe en 9216 (MSS 9176). Autoriser également l'ICMP *Fragmentati
 | `inventories/infra/group_vars/pve.yaml` | ajout VLAN 16 dans `pve_vlans_desired` |
 | `playbooks/network/update-vlans.yaml` | IP `vmbr1.16` (extends play 1) |
 | `playbooks/omni/k8s-shared-vms.yaml` et équivalents | NIC VLAN16 MTU 9216 + IP statique |
-| `/etc/pve/ceph.conf` (template Ansible) | `public_network`, `mon_host`, suppression anciens MON |
-| Configmaps `rook-ceph-mon-endpoints` (2 clusters) | endpoints MON `10.0.16.x` |
-| `inventories/vyos/group_vars/vyos.yaml` | déjà déclaré — inchangé pour l'instant |
-| `docs/vyos-migration/*` | mise à jour de la porte #8 le moment venu |
+| `/etc/pve/ceph.conf` et `/etc/pve/storage.cfg` | **manuel** (`pvesh`/`pveceph`, pmxcfs partagé) : `public_network`, `mon_host`, `monhost` des storages |
+| Configmaps `rook-ceph-mon-endpoints` + `csi-cluster-config-json` + secret `rook-ceph-mon` (2 clusters) | endpoints MON `10.0.16.x` |
+| `inventories/vyos/group_vars/vyos.yaml` | inchangé pendant la migration (garde-fou `vyos_vrrp_enabled: false`) |
+| `docs/vyos-migration/*` | porte #8 mise à jour seulement au big-bang VyOS |
