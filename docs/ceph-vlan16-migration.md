@@ -225,11 +225,10 @@ set policy route CEPH-MSS-OUT interface eth0.2206   # Infra ETS
 set policy route CEPH-MSS-OUT interface wg0         # WireGuard
 ```
 
-> **Ajuster `mss_out_interfaces`** avant d'activer le flag : la policy route VyOS matche sur
-> l'**interface d'entrée** — un client S3 arrivant par WireGuard, le VLAN 2206 ou un autre
-> chemin ne serait pas clampé si son interface est absente de la liste (ajouter `eth1` si un
-> accès WAN direct est prévu). `tcp flags SYN` doit aussi matcher le SYN-ACK : vérifier au
-> tcpdump avant de lever `vyos_ceph_routed_enabled`.
+> **Avant d'activer le flag** : ajuster `mss_out_interfaces` — la policy route VyOS matche sur
+> l'**interface d'entrée** (ajouter `eth1` si un accès WAN direct est prévu). Vérifier au
+> tcpdump, sur la version VyOS déployée : (a) `tcp flags SYN` matche aussi le SYN-ACK
+> (ajouter une règle `syn,ack` sinon), (b) la casse du flag est acceptée (`SYN` vs `syn`).
 
 `1460 = 1500 − 40` (MTU du chemin le plus étroit moins en-têtes TCP/IP). À adapter si le
 chemin entier passe en 9216 (MSS 9176). Autoriser également l'ICMP *Fragmentation Needed*
@@ -260,6 +259,8 @@ VyOS. À valider avec les zones firewall, pour chaque interface d'entrée listé
 - NetBox, monitoring, `docs/VLANRegistry.md`, `docs/vyos-migration/*` (la porte #8 passe à
   « déployé » seulement au big-bang VyOS, pas pendant la migration Ceph).
 - Aucune modification aux OPNsense.
+- Checklist complète : `docs/ceph-vlan16-cleanup.md` (config/storage, quorum, clients MON —
+  PVE, Rook, RGW, healthchecker, monitoring, NetBox).
 
 ## 10. Fichiers IaC à modifier
 
