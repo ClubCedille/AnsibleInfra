@@ -109,8 +109,10 @@ Ajout dans `inventories/infra/group_vars/pve.yaml` :
     netbox_prefix: "10.0.16.0/24"
 ```
 
-`make network/update-vlans` (play 1 PVE + play 2 NX-OS), puis un play d'IP `10.0.16.1X/24`
-sur `vmbr1.16` pour chaque PVE.
+`make network/update-vlans` (play 1 PVE + play 2 NX-OS) crée le sous-vlan et le MTU, puis
+`make network/pve-vlan16-ips` pose l'IP `10.0.16.1X/24` sur `vmbr1.16` pour chaque PVE.
+Ce dernier playbook est **à exécution unique** : les PVE reçoivent leurs IPs de l'IPAM
+(ex. `10.0.16.57` sur pve01), donc ce play ne doit pas être re-pushé par un run récurrent.
 
 Contrôles Bloquants :
 

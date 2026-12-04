@@ -71,6 +71,8 @@ pve_vlans_desired:
     netbox_prefix: "10.0.16.0/24"
     # ⚠️ Prérequis opérateur : `switchport trunk allowed vlan add 16` sur les ports
     # trunk NX-OS vers les PVE et les hôtes k8s (hors périmètre de ce playbook).
+    # L'IP 10.0.16.1X sur vmbr1.16 est posée UNE FOIS par playbooks/network/pve-vlan16-ips.yaml
+    # (make network/pve-vlan16-ips) — pas par update-vlans.yaml, récurrent.
   - id: 21
     comment: "LAN management"
     netbox_name: "lan-management"
