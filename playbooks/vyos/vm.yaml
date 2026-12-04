@@ -1,0 +1,9 @@
+---
+# Déploiements des VM VyOS (vyos01-02) pour le pivot de OpnSense vers VyOS.
+# Le tout est déployé sur le cluster PVE de production
+
+- name: Deploying VyOS VMs on PVE cluster
+  hosts: vyos
+  gather_facts: false
+  roles:
+    - cedille.proxmox.vm
