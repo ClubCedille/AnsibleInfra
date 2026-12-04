@@ -197,9 +197,12 @@ Rollback à chaque étape : remettre l'ancien ordre/CIDR dans `public_network`, 
 
 ## 8. Phase 5 — lien routé VyOS + MSS clamping (À LA FIN, après migration Ceph)
 
-Le chemin routé entre le VLAN 16 (9216) et les réseaux 1500 sera nécessaire plus tard.
-La fragmentation/défragmentation ne règle pas le blackhole pour du TCP avec bit DF : il faut
-**clamp la MSS des SYN dans les deux sens** sur les deux interfaces VyOS :
+Le chemin routé entre le VLAN 16 (9216) et les réseaux 1500 sera nécessaire plus tard, pour
+les **clients S3 externes uniquement**. Il est **désactivé par défaut** via
+`vyos_ceph_routed_enabled: false` dans `vyos.yaml` (PR6 de la stack) et ne doit être activé
+qu'une fois la migration Ceph terminée. La fragmentation/défragmentation ne règle pas le
+blackhole pour du TCP avec bit DF : il faut **clamp la MSS des SYN dans les deux sens**.
+Deux policies distinctes sont utilisées (une par interface) :
 
 ```bash
 # sens VLAN16 -> VLAN21

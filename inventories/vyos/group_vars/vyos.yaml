@@ -77,6 +77,10 @@ vyos_vpn_enabled: false
 # de façon durable une fois le VPN en place.
 vyos_firewall_skip_vpn_rules: false
 
+# Phase 5 de la migration Ceph : lien route VLAN16 <-> VLAN21 pour les clients S3 externes.
+# Reste false jusqu'a la toute fin de la migration Ceph.
+vyos_ceph_routed_enabled: false
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Hauteur de bascule : VRRP + conntrack-sync
 # Les interfaces/IP de sync viennent de `vm_nets` (host_vars, net `ha-sync`) :
