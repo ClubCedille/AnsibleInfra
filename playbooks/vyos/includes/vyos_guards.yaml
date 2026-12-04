@@ -1,0 +1,70 @@
+---
+# Garde-fous et variables dérivées, importés en tête de chaque playbook playbooks/vyos/.
+# Source de vérité des interfaces : vm_nets (host_vars) — pve_iname = nom d'interface
+# généré par Proxmox. vyos_networks est déprécié : ne plus l'utiliser.
+
+- name: Sécurité — refuser un hôte qui n'est pas un VyOS
+  ansible.builtin.assert:
+    that:
+      - ansible_network_os == 'vyos'
+      - vyos_hostname is match('^vyos0[12]$')
+    fail_msg: "Cible inattendue : ces playbooks ne doivent toucher que vyos01/vyos02"
+
+- name: Sécurité — refuser une clé OSPF MD5 non vaultée (si OSPF actif)
+  ansible.builtin.assert:
+    that:
+      - vyos_ospf.authentication.key_vaulted != "__TO_BE_VAULTED__"
+    fail_msg: >-
+      Remplacer vyos_ospf.authentication.key_vaulted par une string chiffrée
+      (ansible-vault encrypt_string '<clé>' --name vyos_ospf_md5_key_vaulted)
+  when: vyos_ospf_enabled | bool
+
+- name: "Interface par nom de réseau (source de vérité : vm_nets)"
+  ansible.builtin.set_fact:
+    iface_by_net: "{{ vm_nets | items2dict(key_name='name', value_name='pve_iname') }}"
+
+- name: Réseaux avec un VRID (futurs groupes VRRP)
+  ansible.builtin.set_fact:
+    vrrp_nets: "{{ vm_nets | selectattr('vrid', 'defined') | list }}"
+
+# net_alias : ancien nom → nouveau nom (vm_nets). Sert aux playbooks qui itèrent
+# sur les anciens noms (nat_vlans) et doivent retrouver la ligne vm_nets.
+- name: Alias anciens noms de réseaux → nouveaux (vyos_networks déprécié)
+  ansible.builtin.set_fact:
+    net_alias:
+      k8s09: k8s-shared
+      k8spoc: k8s-poc
+
+# net_alias_inv : nouveau nom (vm_nets) → ancien nom. Sert aux playbooks qui
+# itèrent sur vm_nets et doivent retrouver une clé indexée par l'ancien nom
+# (vyos_services.dhcp.ranges). À supprimer au moment du renommage des clés de
+# group_vars (voir 05-modules-vyos-mapping.md, écarts §12).
+- name: Alias nouveaux noms de réseaux → anciens
+  ansible.builtin.set_fact:
+    net_alias_inv:
+      k8s-shared: k8s09
+      k8s-poc: k8spoc
+
+# Alias anciens noms d'interface (config.j2) → nom de réseau vm_nets.
+# Les valeurs absentes de vm_nets (services, k8s03, k8s10, ets) produisent des
+# règles « mortes » filtrées automatiquement dans 80_firewall.yaml.
+- name: Alias anciennes interfaces → réseau
+  ansible.builtin.set_fact:
+    vyos_iface_alias:
+      eth1: wan
+      eth0.21: lan
+      eth0.40: cicd
+      eth0.45: monitoring
+      eth0.48: utilitaires
+      eth0.16: ceph-public
+      eth0.254: ha-sync
+      eth0.1009: k8s-shared
+      eth0.1300: k8s-poc
+      eth0.63: peering-63
+      eth0.64: peering-64
+      eth0.65: eclipse
+      # Décommissionnés / sans correspondante (→ règles filtrées) :
+      eth0.500: services
+      eth0.1003: k8s03
+      eth0.1010: k8s10
+      eth0.2206: ets

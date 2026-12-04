@@ -10,6 +10,7 @@ vyos_ospf_router_id: 10.255.255.251
 
 vm_nets:
   - name: wan
+    pve_iname: eth0
     description: "WAN - Public Links"
     bridge: "vmbr1"
     vlan: 247
@@ -20,6 +21,7 @@ vm_nets:
     gateway: 142.137.247.1
     vrid: 2
   - name: lan
+    pve_iname: eth1
     description: "LAN - Management"
     bridge: "vmbr1"
     vlan: 21
@@ -30,6 +32,7 @@ vm_nets:
     gateway:
     vrid: 3
   - name: cicd
+    pve_iname: eth2
     description: "CI/CD - Runners"
     bridge: "vmbr1"
     vlan: 40
@@ -40,6 +43,7 @@ vm_nets:
     gateway:
     vrid: 4
   - name: monitoring
+    pve_iname: eth3
     description: "Monitoring - Prometheus, Grafana, Loki, etc."
     bridge: "vmbr1"
     vlan: 45
@@ -50,6 +54,7 @@ vm_nets:
     gateway:
     vrid: 5
   - name: utilitaires
+    pve_iname: eth4
     description: "Utilitaires - DNS, DHCP, NTP, etc."
     bridge: "vmbr1"
     vlan: 48
@@ -60,6 +65,7 @@ vm_nets:
     gateway:
     vrid: 6
   - name: ceph-public
+    pve_iname: eth5
     description: "Ceph - Cluster Storage"
     bridge: "vmbr1"
     vlan: 16
@@ -71,6 +77,7 @@ vm_nets:
     vrid: 7
     mtu: 9216
   - name: ha-sync
+    pve_iname: eth6
     description: "HA conntrack-sync / DHCP HA (VLAN 254)"
     bridge: "vmbr1"
     vlan: 254
@@ -79,6 +86,7 @@ vm_nets:
     netmask: 30
     gateway:
   - name: k8s-shared
+    pve_iname: eth7
     description: "Kubernetes - Shared Services"
     bridge: "vmbr1"
     vlan: 1009
@@ -89,6 +97,7 @@ vm_nets:
     gateway:
     vrid: 8
   - name: k8s-poc
+    pve_iname: eth8
     description: "Kubernetes - POC"
     bridge: "vmbr1"
     vlan: 1300
@@ -99,6 +108,7 @@ vm_nets:
     gateway:
     vrid: 9
   - name: eclipse
+    pve_iname: eth9
     description: "Peering externe #3"
     bridge: "vmbr1"
     vlan: 65
@@ -109,6 +119,7 @@ vm_nets:
     gateway: 10.255.255.238
     vrid: 10
   - name: peering-64
+    pve_iname: eth10
     description: "Peering externe #2"
     bridge: "vmbr1"
     vlan: 64
@@ -119,6 +130,7 @@ vm_nets:
     gateway: 10.255.255.246
     vrid: 11
   - name: peering-63
+    pve_iname: eth11
     description: "Peering externe #1"
     bridge: "vmbr1"
     vlan: 63

@@ -1,0 +1,55 @@
+---
+# Brouillon — NAT (remplace le §10 de config.j2 + TODO port-forward du template).
+# ⚠️ outbound-interface : eth1 (ancien WAN) → {{ iface_by_net['wan'] }} = eth0 (vm_nets).
+# ⚠️ nat_vlans garde les anciens noms (k8s09, k8spoc) → alias net_alias.
+# NAT isakmp (rewriting IPsec) : aucune option dans vyos_nat → vyos_config à valider en lab.
+- name: VyOS — NAT
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - block:
+        - import_tasks: includes/vyos_guards.yaml
+
+        - name: NAT — règles source par VLAN (build)
+          ansible.builtin.set_fact:
+            nat_rules: >-
+              {{ nat_rules | default([]) + [
+                   { 'id': 100 + (vyos_services.nat.nat_vlans.index(item) * 10),
+                     'outbound_interface': { 'name': iface_by_net['wan'] },
+                     'source': { 'address': subnet },
+                     'translation': { 'address': vyos_services.nat.outbound_vip } } ] }}
+          loop: "{{ vyos_services.nat.nat_vlans }}"
+          loop_control:
+            label: "{{ item }}"
+          vars:
+            n: "{{ vm_nets | selectattr('name', 'equalto', net_alias.get(item, item)) | first }}"
+            subnet: "{{ (n.ip ~ '/' ~ (n.netmask | string)) | ipaddr('network') ~ '/' ~ ((n.ip ~ '/' ~ (n.netmask | string)) | ipaddr('prefix')) }}"
+
+        - name: NAT — source + port-forward 8081 (vyos_nat)
+          vyos.vyos.vyos_nat:
+            state: merged
+            config:
+              nat:
+                source:
+                  rule: "{{ nat_rules }}"
+                destination:
+                  rule:
+                    - id: 10
+                      description: "port-forward 8081 → {{ vyos_services.nat.port_forward.target }}:{{ vyos_services.nat.port_forward.target_port }}"
+                      protocol: tcp_udp
+                      destination:
+                        address: "{{ vyos_services.nat.outbound_vip }}"
+                        port: "{{ vyos_services.nat.port_forward.listen_port | string }}"
+                      translation:
+                        address: "{{ vyos_services.nat.port_forward.target }}"
+                        port: "{{ vyos_services.nat.port_forward.target_port | string }}"
+
+        # TODO (porte go/no-go) : NAT isakmp — ligne exacte à valider en lab :
+        # - name: NAT — isakmp (vyos_config, à valider en lab)
+        #   vyos.vyos.vyos_config:
+        #     lines:
+        #       - "set nat isakmp enable"
+        #     save: true
+      when: vyos_nat_enabled | bool
