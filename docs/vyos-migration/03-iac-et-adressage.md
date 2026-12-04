@@ -145,6 +145,24 @@ routes annoncées en OSPF restent `10.0.21.50/32` pour l'instant.
 
 ---
 
+## 4ter. Garde-fous de préconfig (revue PR #128)
+
+Quatre variables globales, toutes **`false` par défaut**, empêchent tout service actif avant le
+cutover T0 : `vyos_vrrp_enabled`, `vyos_dhcp_enabled`, `vyos_ospf_enabled`, `vyos_nat_enabled`.
+Le template émet `set high-availability vrrp group <name> disable` et n'émet **aucune** ligne
+DHCP/OSPF/NAT tant que ces variables sont à `false`. La tâche d'activation dédiée (TODO du
+playbook) devra faire `delete ... disable` puis repousser avec les variables à `true`.
+
+Autres corrections appliquées : router-id OSPF unique par nœud (`vyos_ospf_router_id` dans
+host_vars), ancrage `10.0.21.50/32` par `interface eth0.21`, `network broadcast`, clé MD5 en
+`no_log: true` / `diff: false`, `eth0` en MTU 9216 + vifs à 1500 explicite, 14 groupes VRRP,
+description WAN corrigée, DHCP avec `name-server` `10.0.48.11/.12`, `domain-name etsmtl.club`,
+`default-router` partout, `subnet_id` explicite et pool k8s09 démarrant en `.11`, NAT pour
+`21,40,45,48,1009,1300`, et règles firewall d'autorisation VRRP/OSPF/conntrack/DHCP HA/SSH.
+
+⚠️ **Point ouvert :** `1009` figure à la fois dans la liste NAT et dans les VLANs à
+décommissionner — à trancher avant exécution (conservé pour l'instant).
+
 ## 4bis. Clés et firewall — réponses aux questions ouvertes
 
 ### Clé OSPF MD5 : c'est celle de qui ?

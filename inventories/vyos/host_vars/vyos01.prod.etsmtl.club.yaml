@@ -4,3 +4,4 @@ vyos_node_index: 1
 vyos_vrrp_priority: 200
 vyos_syslog_port: 5140
 vyos_hostname: vyos01
+vyos_ospf_router_id: 10.255.255.250

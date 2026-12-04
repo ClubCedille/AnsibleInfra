@@ -41,11 +41,19 @@
         var: vyos_lines[:6]
         verbosity: 1
 
-    - name: Pousser la configuration
+    - name: Pousser la configuration (clé OSPF MD5 masquée)
       vyos.vyos.vyos_config:
         lines: "{{ vyos_lines }}"
         save: true
+      no_log: true
+      diff: false
       notify: Vérifier l'état HA
+
+    # À créer avant le T0 : lever les garde-fous de préconfig. vyos_config ne
+    # supprime pas de lignes ; utiliser delete explicite (voir runbook §2).
+    # - delete high-availability vrrp group <name> disable
+    # - set vyos_vrrp_enabled / vyos_dhcp_enabled / vyos_ospf_enabled / vyos_nat_enabled à true
+    # - re-pousser la config puis vérifier show vrrp / show ip ospf neighbor
 
     - name: Contrôles opérationnels après commit
       vyos.vyos.vyos_command:
