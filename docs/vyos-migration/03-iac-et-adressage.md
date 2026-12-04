@@ -114,7 +114,8 @@ tables ARP live des deux OPNsense, et — en option — NetBox.
 ## 4. État d'avancement du playbook
 
 ✅ Implémenté dans le template : interfaces VLAN + IP transitoires (dont Ceph VLAN 16 en
-MTU 9216), sync VLAN 254, VRRP (13 groupes désormais : 10 historiques + Ceph + 3 peering),
+MTU 9216), sync VLAN 254, VRRP (**11 groupes** : 7 hérités + Ceph + 3 peering ; 1003/1010/500
+décommissionnés),
 conntrack-sync, routes (default + event), syslog, DHCP Kea `active-passive` avec 4 static
 mappings, NAT sortant, **OSPF area 0 + MD5** sur `eth0.63/64/65` avec redistribution filtrée
 (`10.0.21.50/32` uniquement).
@@ -155,13 +156,15 @@ playbook) devra faire `delete ... disable` puis repousser avec les variables à 
 
 Autres corrections appliquées : router-id OSPF unique par nœud (`vyos_ospf_router_id` dans
 host_vars), ancrage `10.0.21.50/32` par `interface eth0.21`, `network broadcast`, clé MD5 en
-`no_log: true` / `diff: false`, `eth0` en MTU 9216 + vifs à 1500 explicite, 14 groupes VRRP,
+`no_log: true` / `diff: false`, `eth0` en MTU 9216 + vifs à 1500 explicite, 11 groupes VRRP,
 description WAN corrigée, DHCP avec `name-server` `10.0.48.11/.12`, `domain-name etsmtl.club`,
 `default-router` partout, `subnet_id` explicite et pool k8s09 démarrant en `.11`, NAT pour
 `21,40,45,48,1009,1300`, et règles firewall d'autorisation VRRP/OSPF/conntrack/DHCP HA/SSH.
 
-⚠️ **Point ouvert :** `1009` figure à la fois dans la liste NAT et dans les VLANs à
-décommissionner — à trancher avant exécution (conservé pour l'instant).
+✅ **Correction (2026-12-03) :** `1009` (k8s09) **reste en production** et garde son NAT.
+Les VLANs **1003 (k8s03), 1010 (k8s10) et 500 (services)** sortent de production : marqués
+`decommission: true` dans `vyos.yaml`, ils n'ont plus ni interface, ni VRRP, ni DHCP, ni
+règles firewall. Le nombre de groupes VRRP passe de **14 à 11**.
 
 ## 4bis. Clés et firewall — réponses aux questions ouvertes
 

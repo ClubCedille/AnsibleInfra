@@ -10,7 +10,7 @@
 
 ### Interfaces VLAN du trunk + IP transitoires
 set interfaces ethernet eth0 mtu 9216 # parent jumbo : un vif ne peut pas depasser son parent
-{% for n in vyos_networks if n.vlan is not none and n.get(router_key) %}
+{% for n in vyos_networks if n.vlan is not none and n.get(router_key) and not n.get('decommission') %}
 set interfaces ethernet eth0 vlan {{ n.vlan }}
 set interfaces ethernet eth0.{{ n.vlan }} description "{{ n.description }}"
 set interfaces ethernet eth0.{{ n.vlan }} address {{ n[router_key] }}/{{ n.subnet | ipaddr('prefix') }}
@@ -27,7 +27,7 @@ set interfaces ethernet eth1 description "WAN"
 set interfaces ethernet eth1 address {{ (vyos_networks | selectattr('name', 'equalto', 'wan') | first)[router_key] }}/24
 
 ### VRRP — mêmes vrid que les vhid CARP (pas de rfc3768 : on prend la MAC donnee par keepalived)
-{% for n in vyos_networks if n.get('vrid') and n.get('vip') %}
+{% for n in vyos_networks if n.get('vrid') and n.get('vip') and not n.get('decommission') %}
 {% set iface = 'eth1' if n.name == 'wan' else 'eth0.' ~ n.vlan %}
 set high-availability vrrp group {{ n.name }} description "{{ n.description }}"
 set high-availability vrrp group {{ n.name }} interface {{ iface }}
@@ -89,7 +89,7 @@ set system syslog remote {{ vyos_services.syslog.host }} port {{ vyos_syslog_por
 
 ### DHCP (Kea) — ranges + réservations etcd (desactive en preconfig)
 {% if vyos_dhcp_enabled %}
-{% for n in vyos_networks if vyos_services.dhcp.ranges.get(n.name) %}
+{% for n in vyos_networks if vyos_services.dhcp.ranges.get(n.name) and not n.get('decommission') %}
 {% set rng = vyos_services.dhcp.ranges[n.name] %}
 set service dhcp-server shared-network-name {{ n.name }} subnet {{ n.subnet }} subnet-id {{ rng.subnet_id }}
 set service dhcp-server shared-network-name {{ n.name }} subnet {{ n.subnet }} range 0 start {{ rng.start }}
@@ -128,7 +128,7 @@ set firewall global-options state-policy related action accept
 set firewall ipv4 forward filter default-action drop
 set firewall ipv4 input filter default-action drop
 set firewall ipv4 output filter default-action accept
-{% for r in vyos_firewall_rules + vyos_firewall_anti_lockout %}
+{% for r in (vyos_firewall_rules + vyos_firewall_anti_lockout) | rejectattr('interface', 'in', vyos_decommissioned_interfaces) %}
 {% set base = ' firewall ipv4 ' ~ r.chain ~ ' filter rule ' ~ r.rule %}
 set{{ base }} action {{ r.action }}
 set{{ base }} description "{{ r.description | replace('"', '') }}"
