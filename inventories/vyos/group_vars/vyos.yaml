@@ -14,6 +14,9 @@ vyos_vrrp_enabled: false
 vyos_dhcp_enabled: false
 vyos_ospf_enabled: false
 vyos_nat_enabled: false
+# Phase 5 de la migration Ceph : lien route VLAN16 <-> VLAN21 pour les clients S3 externes.
+# Reste false jusqu'a la toute fin de la migration Ceph.
+vyos_ceph_routed_enabled: false
 
 # VLANs retires de production (1003, 1010, 500) : ni interface, ni VRRP, ni DHCP, ni regles.
 vyos_decommissioned_interfaces: [eth0.500, eth0.1003, eth0.1010]
