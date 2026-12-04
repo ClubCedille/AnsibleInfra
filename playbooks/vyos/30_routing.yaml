@@ -1,0 +1,32 @@
+---
+# Brouillon — routes statiques (remplace le §6 de config.j2).
+# Route par défaut (WAN) + routes événement (10.66-69.0.0/16 via 10.0.21.221).
+# L'ancrage 10.0.21.50/32 (redistribution OSPF) vit dans 40_ospf.yaml, comme avant.
+- name: VyOS — routes statiques
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - import_tasks: includes/vyos_guards.yaml
+
+    - name: Routes événement → build
+      ansible.builtin.set_fact:
+        event_routes: >-
+          {{ event_routes | default([]) + [
+               { 'dest': item,
+                 'next_hops': [ { 'forward_router_address': vyos_remote_links.event_gateway } ] } ] }}
+      loop: "{{ vyos_remote_links.event_routes }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Routes statiques (vyos_static_routes)
+      vyos.vyos.vyos_static_routes:
+        state: merged
+        config:
+          - address_families:
+              - afi: ipv4
+                routes: >-
+                  {{ [ { 'dest': '0.0.0.0/0',
+                         'next_hops': [ { 'forward_router_address': vyos_remote_links.default_gateway } ] } ]
+                     + event_routes }}

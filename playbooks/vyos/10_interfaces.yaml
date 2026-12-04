@@ -1,0 +1,43 @@
+---
+# Brouillon — interfaces + IP des 12 réseaux (source de vérité : vm_nets).
+# Remplace les §1-3 de config.j2 (trunk eth0 + vifs, lien sync, WAN).
+# Fini le modèle sous-interfaces : chaque net = une interface pve_iname directe,
+# le tagging 802.1Q est appliqué côté Proxmox (bridge vmbr1).
+- name: VyOS — interfaces et IP
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - import_tasks: includes/vyos_guards.yaml
+
+    - name: Construire la liste des interfaces (attributs)
+      ansible.builtin.set_fact:
+        ifcfg: >-
+          {{ ifcfg | default([]) + [
+               { 'name': item.pve_iname,
+                 'description': item.description,
+                 'mtu': (item.mtu | default(1500)) | int } ] }}
+      loop: "{{ vm_nets }}"
+      loop_control:
+        label: "{{ item.pve_iname }} ({{ item.name }})"
+
+    - name: Interfaces — description + MTU (vyos_interfaces)
+      vyos.vyos.vyos_interfaces:
+        state: merged
+        config: "{{ ifcfg }}"
+
+    - name: Construire la liste des IP
+      ansible.builtin.set_fact:
+        l3cfg: >-
+          {{ l3cfg | default([]) + [
+               { 'name': item.pve_iname,
+                 'ipv4': [ { 'address': item.ip ~ '/' ~ item.netmask } ] } ] }}
+      loop: "{{ vm_nets }}"
+      loop_control:
+        label: "{{ item.pve_iname }} ({{ item.name }})"
+
+    - name: IP des interfaces (vyos_l3_interfaces)
+      vyos.vyos.vyos_l3_interfaces:
+        state: merged
+        config: "{{ l3cfg }}"
