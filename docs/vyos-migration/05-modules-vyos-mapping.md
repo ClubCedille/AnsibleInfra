@@ -185,18 +185,19 @@ manuel documenté dans le runbook §4).
 
 ## 7. Questions ouvertes
 
-1. **ETS / VLAN 2206** — 14 règles firewall (backup SMB/NFS `10.194.24.0/24` → NAS) et le
-   TODO « policy route reply-to ETS » référencent `eth0.2206`, mais `vm_nets` ne contient
-   aucune interface 2206. Les flux ETS passent-ils encore par la paire VyOS ?
-   (a) non → supprimer les 14 règles + le TODO policy route ;
-   (b) oui, via une interface existante → remapper sur laquelle ?
-   (c) oui, interface dédiée à ajouter dans `vm_nets` (PVE à configurer en conséquence).
+1. **ETS / VLAN 2206 — résolu (2026-12-04)** — interface ajoutée dans `vm_nets` des deux
+    VyOS : `name: ets`, `pve_iname: eth12`, `vlan: 2206`, IP nœud `10.194.24.202/.203`,
+    VIP `10.194.24.201`, `vrid: 13` (12e groupe VRRP ; nouveau déploiement → simple
+    apprentissage ARP, pas de réapprentissage). Les 14 règles `eth0.2206` redeviennent
+    live via l'alias `vyos_iface_alias`. **À faire côté PVE** : trunk VLAN 2206 +
+    port de la VM (voir porte 15 du runbook).
 2. **VRID / MAC virtuelles** — `vm_nets` (2–12) ou les VRID « = VHID CARP » de
    `vyos_networks` ? Si `vm_nets` prime, prévoir le réapprentissage ARP au T0 et valider
    les GARP (`garp master-repeat/refresh` via `vyos_ha global_parameters`).
-3. **Règles firewall `wtun0`/`wg0`** — les interfaces VPN n'existent pas avant le
-   déploiement §90. Le brouillon garde ces règles (VyOS les accepte, elles sont inertes) ;
-   confirmer ou plutôt les émettre avec le playbook VPN.
+3. **Règles firewall `vtun0`/`wg0` — tranché (2026-12-04)** — les 6 règles VPN sont
+    différées par la variable `vyos_firewall_skip_vpn_rules` (group_vars, défaut `false`) :
+    passer `-e vyos_firewall_skip_vpn_rules=true` tant que `90_vpn` n'a pas tourné ;
+    la bascule s'effectue avec le déploiement VPN (règles émises à ce moment).
 
  ---
 
@@ -204,11 +205,13 @@ manuel documenté dans le runbook §4).
 
 Le rendu Jinja de tous les brouillons a été validé par un playbook local
 (localhost, vraies données d'inventaire vault dummifié, asserts de valeur) sur les
-deux nœuds : **100 % vert** (39 tâches, 0 échec). Comptes de référence validés :
-12 interfaces, 11 groupes VRRP (`disable: true`), 28 lignes DHCP + 8 lignes
-static-mappings, 6 règles NAT (ids 100–150), 45 règles firewall → **28 live**
-(6 input / 17 forward / 5 output ; mortes : 14× `eth0.2206` + `eth0.1003` +
-`eth0.500` + `eth0.1010` ; **`vtun0`/`wg0` conservées**, voir §7.3).
+deux nœuds : **100 % vert** (39 tâches, 0 échec). Comptes de référence validés
+(avec l'interface `ets` en `vm_nets` et les règles VPN émises) :
+13 interfaces, 12 groupes VRRP (`disable: true`), 28 lignes DHCP + 8 lignes
+static-mappings, 6 règles NAT (ids 100–150), 45 règles firewall → **42 live**
+(6 input / 31 forward / 5 output ; mortes : `eth0.1003` + `eth0.500` +
+`eth0.1010` ; **`vtun0`/`wg0` conservées**, voir §7.3). Avec
+`-e vyos_firewall_skip_vpn_rules=true` : **36 live** (6 input / 28 forward / 2 output).
 
 Découvertes de comportement (ansible-core 2.21.4 / collection `ansible.utils`),
 intégrées aux brouillons :

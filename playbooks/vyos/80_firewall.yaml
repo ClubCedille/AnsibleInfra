@@ -35,6 +35,19 @@
       ansible.builtin.set_fact:
         fw_rules: "{{ fw_mapped | rejectattr('interface', 'in', dead_ifaces) | list }}"
 
+    - name: Firewall — différer les règles VPN (vtun0/wg0) tant que le VPN est absent
+      ansible.builtin.set_fact:
+        fw_rules: >-
+          {{ fw_rules | rejectattr('interface', 'in', ['vtun0', 'wg0']) | list }}
+      when: vyos_firewall_skip_vpn_rules | default(false) | bool
+
+    - name: Firewall — notification des règles VPN différées
+      ansible.builtin.debug:
+        msg: >-
+          {{ vyos_firewall_skip_vpn_rules | bool |
+             ternary('Règles vtun0/wg0 écartées (' ~ (fw_mapped | selectattr('interface', 'in', ['vtun0', 'wg0']) | list | length) ~ ' règles) — à ré-émettre avec 90_vpn',
+                     'Règles vtun0/wg0 émises (VPN attendu / déjà en place)') }}
+
     - name: Firewall — build des entrées par chain
       ansible.builtin.set_fact:
         fw_in: >-

@@ -46,7 +46,7 @@
       k8s-poc: k8spoc
 
 # Alias anciens noms d'interface (config.j2) → nom de réseau vm_nets.
-# Les valeurs absentes de vm_nets (services, k8s03, k8s10, ets) produisent des
+# Les valeurs absentes de vm_nets (services, k8s03, k8s10) produisent des
 # règles « mortes » filtrées automatiquement dans 80_firewall.yaml.
 - name: Alias anciennes interfaces → réseau
   ansible.builtin.set_fact:
@@ -63,8 +63,8 @@
       eth0.63: peering-63
       eth0.64: peering-64
       eth0.65: eclipse
+      eth0.2206: ets
       # Décommissionnés / sans correspondante (→ règles filtrées) :
       eth0.500: services
       eth0.1003: k8s03
       eth0.1010: k8s10
-      eth0.2206: ets

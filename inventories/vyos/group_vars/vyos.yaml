@@ -62,6 +62,11 @@ vyos_vrrp_enabled: false
 vyos_dhcp_enabled: false
 vyos_ospf_enabled: false
 vyos_nat_enabled: false
+# Écarte les 6 règles firewall sur vtun0/wg0 tant que le VPN n'est pas déployé
+# (interfaces inexistantes avant le playbook 90_vpn). Passer
+# -e vyos_firewall_skip_vpn_rules=true pour les ignorer, ou basculer en false
+# de façon durable une fois le VPN en place.
+vyos_firewall_skip_vpn_rules: false
 
 # VLANs retires de production (1003, 1010, 500) : ni interface, ni VRRP, ni DHCP, ni regles.
 vyos_decommissioned_interfaces: [eth0.500, eth0.1003, eth0.1010]
