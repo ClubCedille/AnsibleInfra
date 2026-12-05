@@ -140,3 +140,14 @@ vm_nets:
     netmask: 29
     gateway: 10.255.255.254
     vrid: 12
+  - name: ets
+    pve_iname: eth12
+    description: "ETS Interne - backup SMB/NFS vers NAS (VLAN 2206)"
+    bridge: "vmbr1"
+    vlan: 2206
+    mac: BC:24:11:D9:5B:40
+    ip: 10.194.24.203
+    vip: 10.194.24.201
+    netmask: 24
+    gateway:
+    vrid: 13
