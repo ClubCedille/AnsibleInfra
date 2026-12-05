@@ -175,6 +175,23 @@ set firewall ipv4 input filter rule 940 source address 10.0.21.0/24
 set firewall ipv4 input filter rule 940 destination port 22
 set firewall ipv4 input filter rule 940 action accept
 
+### Phase 5 Ceph — lien route + MSS clamping (desactive jusqu'a la fin de la migration)
+{% if vyos_ceph_routed_enabled %}
+{% set mss = vyos_services.ceph.mss | default(1460) %}
+set policy route CEPH-MSS-IN description "Ceph VLAN16 -> 1500"
+set policy route CEPH-MSS-IN rule 10 protocol tcp
+set policy route CEPH-MSS-IN rule 10 tcp flags SYN
+set policy route CEPH-MSS-IN rule 10 source address {{ vyos_services.ceph.public_network }}
+set policy route CEPH-MSS-IN rule 10 set tcp-mss {{ mss }}
+set policy route CEPH-MSS-IN interface eth0.16
+set policy route CEPH-MSS-OUT description "Ceph -> VLAN16"
+set policy route CEPH-MSS-OUT rule 10 protocol tcp
+set policy route CEPH-MSS-OUT rule 10 tcp flags SYN
+set policy route CEPH-MSS-OUT rule 10 destination address {{ vyos_services.ceph.public_network }}
+set policy route CEPH-MSS-OUT rule 10 set tcp-mss {{ mss }}
+set policy route CEPH-MSS-OUT interface eth0.21
+{% endif %}
+
 ### À AJOUTER avant cutover :
 # - ADAPTER les 43 règles firewall ci-dessus à la nouvelle architecture (baseline présente)
 # - policy route pour le reply-to VLAN 2206 (ETS)
