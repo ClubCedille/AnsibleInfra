@@ -1,7 +1,7 @@
 ---
 # Brouillon — NAT (remplace le §10 de config.j2 + TODO port-forward du template).
 # ⚠️ outbound-interface : eth1 (ancien WAN) → {{ iface_by_net['wan'] }} = eth0 (vm_nets).
-# ⚠️ nat_vlans garde les anciens noms (k8s09, k8spoc) → alias net_alias.
+# ⚠️ nat_vlans porte les noms vm_nets (k8s-shared/k8s-poc, renommé 2026-12-04).
 # NAT isakmp (rewriting IPsec) : aucune option dans vyos_nat → vyos_config à valider en lab.
 - name: VyOS — NAT
   hosts: vyos
@@ -24,7 +24,7 @@
           loop_control:
             label: "{{ item }}"
           vars:
-            n: "{{ vm_nets | selectattr('name', 'equalto', net_alias.get(item, item)) | first }}"
+            n: "{{ vm_nets | selectattr('name', 'equalto', item) | first }}"
             subnet: "{{ (n.ip ~ '/' ~ (n.netmask | string)) | ipaddr('network') ~ '/' ~ ((n.ip ~ '/' ~ (n.netmask | string)) | ipaddr('prefix')) }}"
 
         - name: NAT — source + port-forward 8081 (vyos_nat)

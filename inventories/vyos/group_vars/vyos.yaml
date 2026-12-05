@@ -262,7 +262,7 @@ vyos_services:
     name_servers: [10.0.48.11, 10.0.48.12] # VM DNS dédiées (VLAN 48)
     domain_name: etsmtl.club
     ranges:
-      k8s09:
+      k8s-shared:
         { subnet_id: 9, start: 10.5.9.11, stop: 10.5.9.254, router: 10.5.9.1 }
       cicd:
         {
@@ -317,9 +317,10 @@ vyos_services:
   nat:
     outbound_vip: 142.137.247.101
     # VLANs autorises a sortir (decision revue #128). 16 = L2 Ceph, pas de NAT.
-    # 1009 (k8s09) RESTE en production et garde son NAT.
+    # 1009 (k8s-shared) RESTE en production et garde son NAT.
     # Sortent de production : 1003 (k8s03), 1010 (k8s10), 500 (services) -> plus de NAT.
-    nat_vlans: [lan, cicd, monitoring, utilitaires, k8s09, k8spoc]
+    # Cles = noms vm_nets (renommage k8s09/k8spoc → k8s-shared/k8s-poc, 2026-12-04).
+    nat_vlans: [lan, cicd, monitoring, utilitaires, k8s-shared, k8s-poc]
     port_forward:
       listen_port: 8081
       target: 10.0.21.248
@@ -332,7 +333,8 @@ vyos_services:
 vyos_ospf:
   area: "0"
   # router-id unique par nœud (host_vars), sinon adjacences instables entre vyos01/02.
-  interfaces: [eth0.63, eth0.64, eth0.65]
+  # pve_iname des nets eclipse/peering-64/peering-63 (source : vm_nets)
+  interfaces: [eth9, eth10, eth11]
   network_type: broadcast # /29 avec 3 routeurs : pas de point-to-point
   authentication:
     type: md5
