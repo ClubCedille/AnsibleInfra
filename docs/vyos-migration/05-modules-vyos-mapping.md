@@ -114,9 +114,9 @@ manuel documenté dans le runbook §4).
 |----------|--------|
 | `vyos_networks` (group_vars) | **dépréciée** — plus aucun playbook ne doit la lire. À supprimer une fois le brouillon validé. |
 | `vyos_decommissioned_interfaces` | remplacée par « interface absente de `vm_nets` » (filtre automatique dans `80_firewall.yaml`). |
-| `vyos_ospf.interfaces: [eth0.63, eth0.64, eth0.65]` | **périmé** → `[eth9, eth10, eth11]` (ou dérivé de `vm_nets` par noms de nets `[eclipse, peering-64, peering-63]`). |
-| `vyos_services.dhcp.ranges` (clés `k8s09`…) | alias ou renommage → `k8s-shared`. |
-| `vyos_services.nat.nat_vlans` (clés `k8s09`, `k8spoc`) | alias ou renommage → `k8s-shared`, `k8s-poc`. |
+| `vyos_ospf.interfaces: [eth0.63, eth0.64, eth0.65]` | ✅ **corrigé (2026-12-04)** → `[eth9, eth10, eth11]` (pve_iname de `[eclipse, peering-64, peering-63]`). |
+| `vyos_services.dhcp.ranges` (clés `k8s09`…) | ✅ **renommé (2026-12-04)** → `k8s-shared` ; alias `net_alias`/`net_alias_inv` supprimés des guards. |
+| `vyos_services.nat.nat_vlans` (clés `k8s09`, `k8spoc`) | ✅ **renommé (2026-12-04)** → `k8s-shared`, `k8s-poc` (ordre inchangé → ids NAT 100–150 conservés). |
 | `vyos_ha.sync_ip_01/02` | conservé (les IP de sync ne sont pas mutuellement visibles dans `vm_nets`), mais doit rester aligné sur l'entrée `ha-sync`. |
 | `hosts.ini` : `ansible_user=admin` | contredit par `ansible_user: localadmin` en group_vars (qui prime) ; à harmoniser. |
 
@@ -159,8 +159,9 @@ manuel documenté dans le runbook §4).
    VyOS conservent le hostname cloud-init. Corrigé dans le brouillon (`00_hostname.yaml`).
 6. **`01-inventaire` L56** — WireGuard `10.254.0.0/24` : corrigé en `10.251.0.0/24` dans
    02/03/04, la doc 01 est restée sur l'ancienne valeur.
-7. **Noms de réseaux** — `vyos_services.dhcp.ranges` et `nat_vlans` utilisent `k8s09`/`k8spoc`
-   vs `k8s-shared`/`k8s-poc` dans `vm_nets`. Risque de range/NAT « orphelins » si non aliasés.
+7. **Noms de réseaux — résolu (2026-12-04)** — `vyos_services.dhcp.ranges` et `nat_vlans`
+   sont renommés `k8s-shared`/`k8s-poc` (alignés sur `vm_nets`) ; les alias
+   `net_alias`/`net_alias_inv` sont supprimés, les playbooks font un lookup direct.
 8. **`hosts.ini`** — `ansible_user=admin` dans `[vyos:vars]` vs `localadmin` en group_vars
    (group_vars prime, donc OK en pratique, mais trompeur).
 9. **Porte 15 du runbook** — « VLAN 16 et VLAN 254 créés sur NX-OS **et tous les trunks
@@ -229,14 +230,11 @@ intégrées aux brouillons :
 
 Points de vigilance ouverts par la validation :
 
-- **`net_alias` / `net_alias_inv`** (`includes/vyos_guards.yaml`) — `vyos_services.dhcp.ranges`
-  et `nat_vlans` sont encore indexés par les **anciens** noms (`k8s09`, `k8spoc`) ;
-  `vm_nets` itère sur les **nouveaux** noms. Deux alias inverses sont donc portés par
-  les guards ; tout renommage des clés de group_vars impose de les supprimer en
-  conséquence (§4).
 - **Noms de shared-network DHCP** — les lignes Kea passent sur les noms `vm_nets`
   (`k8s-shared`, pas `k8s09`) : à vérifier que les baux / la réplication Kea HA
   n'exigent pas la compatibilité de nom au T0 (commentaire dans `60_dhcp.yaml`).
+  Résolu le 2026-12-04 côté inventaire : les clés `ranges`/`nat_vlans` sont renommées
+  et les alias `net_alias`/`net_alias_inv` supprimés des guards (lookup direct).
 - **`default_action` du firewall** — il vit dans `rule_sets[].default_action`
   (input/forward = `drop`, output = `accept`) ; `vyos_firewall_global` ne porte que
   le `state_policy` (established/related).
