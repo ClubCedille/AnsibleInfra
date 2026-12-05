@@ -1,0 +1,25 @@
+---
+# Brouillon — Orchestrateur de préconfiguration de la paire VyOS.
+#
+# Préconfig (garde-fous à false par défaut : pas de VRRP actif, pas de DHCP/OSPF/NAT) :
+#   ansible-playbook -i inventories/vyos/hosts.ini playbooks/vyos/vyos.yaml --check
+#   ansible-playbook -i inventories/vyos/hosts.ini playbooks/vyos/vyos.yaml
+#
+# Cutover T0 (après extinction des OPNsense) — lever les garde-fous :
+#   ansible-playbook -i inventories/vyos/hosts.ini playbooks/vyos/vyos.yaml \
+#     -e "vyos_vrrp_enabled=true vyos_dhcp_enabled=true vyos_ospf_enabled=true vyos_nat_enabled=true"
+#   (avec vyos_ha, le `disable` des groupes VRRP disparaît proprement :
+#    plus besoin du `delete high-availability vrrp group X disable` manuel du runbook §4)
+#
+# Les playbooks individuels restent lançables seuls (ex. juste 80_firewall.yaml).
+- import_playbook: 00_hostname.yaml
+- import_playbook: 10_interfaces.yaml
+- import_playbook: 20_ha_vrrp.yaml
+- import_playbook: 30_routing.yaml
+- import_playbook: 40_ospf.yaml
+- import_playbook: 50_syslog.yaml
+- import_playbook: 60_dhcp.yaml
+- import_playbook: 70_nat.yaml
+- import_playbook: 80_firewall.yaml
+- import_playbook: 90_vpn.yaml
+- import_playbook: 99_checks.yaml
