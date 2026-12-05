@@ -1,7 +1,7 @@
 ---
 # Brouillon — DHCP Kea (remplace le §9 de config.j2).
 # Pas de module DHCP dans vyos.vyos → vyos_config (comportement inchangé).
-# ⚠️ Les noms shared-network passent sur les noms vm_nets (k8s-shared, pas k8s09) :
+# ⚠️ Les noms shared-network passent sur les noms vm_nets (k8s-shared) :
 #    à vérifier que les baux/le Kea HA n'ont pas besoin de compatibilité de nom au T0.
 - name: VyOS — DHCP (Kea)
   hosts: vyos
@@ -29,9 +29,9 @@
           loop: "{{ vm_nets }}"
           loop_control:
             label: "{{ item.name }}"
-          when: "vyos_services.dhcp.ranges[net_alias_inv.get(item.name, item.name)] is defined"
+          when: "vyos_services.dhcp.ranges[item.name] is defined"
           vars:
-            rng: "{{ vyos_services.dhcp.ranges[net_alias_inv.get(item.name, item.name)] }}"
+            rng: "{{ vyos_services.dhcp.ranges[item.name] }}"
             subnet: "{{ (item.ip ~ '/' ~ (item.netmask | string)) | ipaddr('network') ~ '/' ~ ((item.ip ~ '/' ~ (item.netmask | string)) | ipaddr('prefix')) }}"
 
         - name: DHCP — static mappings etcd (k8s-shared)

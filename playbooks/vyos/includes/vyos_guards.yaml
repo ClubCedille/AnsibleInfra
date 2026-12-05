@@ -27,24 +27,6 @@
   ansible.builtin.set_fact:
     vrrp_nets: "{{ vm_nets | selectattr('vrid', 'defined') | list }}"
 
-# net_alias : ancien nom → nouveau nom (vm_nets). Sert aux playbooks qui itèrent
-# sur les anciens noms (nat_vlans) et doivent retrouver la ligne vm_nets.
-- name: Alias anciens noms de réseaux → nouveaux (vyos_networks déprécié)
-  ansible.builtin.set_fact:
-    net_alias:
-      k8s09: k8s-shared
-      k8spoc: k8s-poc
-
-# net_alias_inv : nouveau nom (vm_nets) → ancien nom. Sert aux playbooks qui
-# itèrent sur vm_nets et doivent retrouver une clé indexée par l'ancien nom
-# (vyos_services.dhcp.ranges). À supprimer au moment du renommage des clés de
-# group_vars (voir 05-modules-vyos-mapping.md, écarts §12).
-- name: Alias nouveaux noms de réseaux → anciens
-  ansible.builtin.set_fact:
-    net_alias_inv:
-      k8s-shared: k8s09
-      k8s-poc: k8spoc
-
 # Alias anciens noms d'interface (config.j2) → nom de réseau vm_nets.
 # Les valeurs absentes de vm_nets (services, k8s03, k8s10) produisent des
 # règles « mortes » filtrées automatiquement dans 80_firewall.yaml.
