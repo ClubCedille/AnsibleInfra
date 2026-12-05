@@ -1,0 +1,112 @@
+---
+# Brouillon — firewall (remplace les §11-12 de config.j2).
+# - state-policy + default-actions → vyos_firewall_global + vyos_firewall_rules
+# - 43 règles baseline + 2 anti-lockout (vyos_firewall.yaml) → remappées sur les
+#   pve_iname via vyos_iface_alias ; les règles dont l'interface n'existe plus
+#   (services/k8s03/k8s10/ets) sont écartées automatiquement.
+# - Règles contrôle 900-940 (VRRP/OSPF/conntrack-sync/DHCP HA/SSH) → émises ici.
+# ⚠️ Règles wtun0/wg0 : interfaces absentes avant le playbook 90_vpn — conservées
+#    (inertes tant que le VPN n'est pas déployé ; question ouverte §7.3 de la doc).
+- name: VyOS — firewall
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - import_tasks: includes/vyos_guards.yaml
+
+    - name: Firewall — interfaces mortes (aliasées vers un réseau absent de vm_nets)
+      ansible.builtin.set_fact:
+        dead_ifaces: >-
+          {{ vyos_iface_alias | dict2items | rejectattr('value', 'in', iface_by_net)
+             | map(attribute='key') | list }}
+
+    - name: Firewall — remappage des interfaces (baseline + anti-lockout)
+      ansible.builtin.set_fact:
+        fw_mapped: >-
+          {{ fw_mapped | default([]) + [ item | combine({'interface': mapped}) ] }}
+      loop: "{{ vyos_firewall_rules + vyos_firewall_anti_lockout }}"
+      loop_control:
+        label: "{{ item.rule }} — {{ item.description }}"
+      vars:
+        mapped: "{% set net = vyos_iface_alias.get(item.interface, item.interface) %}{% if net in iface_by_net %}{{ iface_by_net[net] }}{% else %}{{ item.interface }}{% endif %}"
+
+    - name: Firewall — écartement des règles sur interfaces mortes
+      ansible.builtin.set_fact:
+        fw_rules: "{{ fw_mapped | rejectattr('interface', 'in', dead_ifaces) | list }}"
+
+    - name: Firewall — différer les règles VPN (vtun0/wg0) tant que le VPN est absent
+      ansible.builtin.set_fact:
+        fw_rules: >-
+          {{ fw_rules | rejectattr('interface', 'in', ['vtun0', 'wg0']) | list }}
+      when: vyos_firewall_skip_vpn_rules | default(false) | bool
+
+    - name: Firewall — notification des règles VPN différées
+      ansible.builtin.debug:
+        msg: >-
+          {{ vyos_firewall_skip_vpn_rules | bool |
+             ternary('Règles vtun0/wg0 écartées (' ~ (fw_mapped | selectattr('interface', 'in', ['vtun0', 'wg0']) | list | length) ~ ' règles) — à ré-émettre avec 90_vpn',
+                     'Règles vtun0/wg0 émises (VPN attendu / déjà en place)') }}
+
+    - name: Firewall — build des entrées par chain
+      ansible.builtin.set_fact:
+        fw_in: >-
+          {{ fw_in | default([]) + [entry] if item.chain == 'input' else fw_in | default([]) }}
+        fw_fwd: >-
+          {{ fw_fwd | default([]) + [entry] if item.chain == 'forward' else fw_fwd | default([]) }}
+        fw_out: >-
+          {{ fw_out | default([]) + [entry] if item.chain == 'output' else fw_out | default([]) }}
+      loop: "{{ fw_rules }}"
+      loop_control:
+        label: "{{ item.rule }} — {{ item.description }}"
+      vars:
+        entry: >-
+          {{ {'number': item.rule | int,
+              'action': item.action,
+              'description': item.description}
+             | combine({'protocol': item.protocol} if item.protocol else {})
+             | combine({'source': {'address': item.source}} if item.source else {})
+             | combine({'destination': ({'address': item.destination} if item.destination else {})
+                        | combine({'port': item.port | string} if item.port else {})}
+                        if (item.destination or item.port) else {})
+             | combine({'inbound_interface': {'name': item.interface}} if item.direction == 'in'
+                        else {'outbound_interface': {'name': item.interface}}) }}
+
+    - name: Firewall — règles contrôle (VRRP/OSPF/conntrack-sync/DHCP HA/SSH mgmt)
+      ansible.builtin.set_fact:
+        fw_in: >-
+          {{ fw_in | default([]) + [
+               { 'number': 900, 'action': 'accept', 'description': 'VRRP (proto 112)', 'protocol': '112' },
+               { 'number': 910, 'action': 'accept', 'description': 'OSPF (proto 89)', 'protocol': '89' },
+               { 'number': 920, 'action': 'accept', 'description': 'conntrack-sync UDP 3780', 'protocol': 'udp', 'inbound_interface': { 'name': iface_by_net['ha-sync'] }, 'destination': { 'port': '3780' } },
+               { 'number': 930, 'action': 'accept', 'description': 'DHCP HA TCP 647', 'protocol': 'tcp', 'inbound_interface': { 'name': iface_by_net['ha-sync'] }, 'destination': { 'port': '647' } },
+               { 'number': 940, 'action': 'accept', 'description': 'SSH management depuis LAN', 'protocol': 'tcp', 'inbound_interface': { 'name': iface_by_net['lan'] }, 'source': { 'address': lan_subnet }, 'destination': { 'port': '22' } } ] }}
+      vars:
+        lan: "{{ vm_nets | selectattr('name', 'equalto', 'lan') | first }}"
+        lan_subnet: "{{ (lan.ip ~ '/' ~ (lan.netmask | string)) | ipaddr('network') ~ '/' ~ ((lan.ip ~ '/' ~ (lan.netmask | string)) | ipaddr('prefix')) }}"
+
+    - name: Firewall — state-policy global (vyos_firewall_global)
+      vyos.vyos.vyos_firewall_global:
+        state: merged
+        config:
+          state_policy:
+            - connection_type: established
+              action: accept
+            - connection_type: related
+              action: accept
+
+    - name: Firewall — rule-sets input/forward/output (vyos_firewall_rules)
+      vyos.vyos.vyos_firewall_rules:
+        state: merged
+        config:
+          - afi: ipv4
+            rule_sets:
+              - name: input
+                default_action: drop
+                rules: "{{ fw_in }}"
+              - name: forward
+                default_action: drop
+                rules: "{{ fw_fwd }}"
+              - name: output
+                default_action: accept
+                rules: "{{ fw_out }}"

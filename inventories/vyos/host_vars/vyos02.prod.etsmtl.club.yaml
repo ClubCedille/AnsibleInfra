@@ -1,0 +1,153 @@
+---
+vm_id: 100302
+
+# Nœud backup au repos (équivalent advskew 100 de opnsense02).
+vyos_node_index: 2
+vyos_vrrp_priority: 100
+vyos_syslog_port: 5141
+vyos_hostname: vyos02
+vyos_ospf_router_id: 10.255.255.251
+
+vm_nets:
+  - name: wan
+    pve_iname: eth0
+    description: "WAN - Public Links"
+    bridge: "vmbr1"
+    vlan: 247
+    mac: BC:24:11:EC:7E:F4
+    ip: 142.137.247.105
+    vip: 142.137.247.101
+    netmask: 24
+    gateway: 142.137.247.1
+    vrid: 2
+  - name: lan
+    pve_iname: eth1
+    description: "LAN - Management"
+    bridge: "vmbr1"
+    vlan: 21
+    mac: BC:24:11:95:1D:E9
+    ip: 10.0.21.5
+    vip: 10.0.21.1
+    netmask: 24
+    gateway:
+    vrid: 3
+  - name: cicd
+    pve_iname: eth2
+    description: "CI/CD - Runners"
+    bridge: "vmbr1"
+    vlan: 40
+    mac: BC:24:11:61:2A:AB
+    ip: 10.0.40.5
+    vip: 10.0.40.1
+    netmask: 24
+    gateway:
+    vrid: 4
+  - name: monitoring
+    pve_iname: eth3
+    description: "Monitoring - Prometheus, Grafana, Loki, etc."
+    bridge: "vmbr1"
+    vlan: 45
+    mac: BC:24:11:08:3D:28
+    ip: 10.0.45.5
+    vip: 10.0.45.1
+    netmask: 24
+    gateway:
+    vrid: 5
+  - name: utilitaires
+    pve_iname: eth4
+    description: "Utilitaires - DNS, DHCP, NTP, etc."
+    bridge: "vmbr1"
+    vlan: 48
+    mac: BC:24:11:E6:4E:71
+    ip: 10.0.48.5
+    vip: 10.0.48.1
+    netmask: 24
+    gateway:
+    vrid: 6
+  - name: ceph-public
+    pve_iname: eth5
+    description: "Ceph - Cluster Storage"
+    bridge: "vmbr1"
+    vlan: 16
+    mac: BC:24:11:C4:F4:FD
+    ip: 10.0.16.5
+    vip: 10.0.16.1
+    netmask: 24
+    gateway:
+    vrid: 7
+    mtu: 9216
+  - name: ha-sync
+    pve_iname: eth6
+    description: "HA conntrack-sync / DHCP HA (VLAN 254)"
+    bridge: "vmbr1"
+    vlan: 254
+    mac: BC:24:11:0D:EC:DA
+    ip: 10.0.254.2
+    netmask: 30
+    gateway:
+  - name: k8s-shared
+    pve_iname: eth7
+    description: "Kubernetes - Shared Services"
+    bridge: "vmbr1"
+    vlan: 1009
+    mac: BC:24:11:51:3A:4D
+    ip: 10.5.9.9
+    vip: 10.5.9.1
+    netmask: 24
+    gateway:
+    vrid: 8
+  - name: k8s-poc
+    pve_iname: eth8
+    description: "Kubernetes - POC"
+    bridge: "vmbr1"
+    vlan: 1300
+    mac: BC:24:11:33:C3:51
+    ip: 10.0.130.5
+    vip: 10.0.130.1
+    netmask: 24
+    gateway:
+    vrid: 9
+  - name: eclipse
+    pve_iname: eth9
+    description: "Peering externe #3"
+    bridge: "vmbr1"
+    vlan: 65
+    mac: BC:24:11:38:7E:8D
+    ip: 10.255.255.235
+    vip: 10.255.255.233
+    netmask: 29
+    gateway: 10.255.255.238
+    vrid: 10
+  - name: peering-64
+    pve_iname: eth10
+    description: "Peering externe #2"
+    bridge: "vmbr1"
+    vlan: 64
+    mac: BC:24:11:26:7E:A4
+    ip: 10.255.255.243
+    vip: 10.255.255.241
+    netmask: 29
+    gateway: 10.255.255.246
+    vrid: 11
+  - name: peering-63
+    pve_iname: eth11
+    description: "Peering externe #1"
+    bridge: "vmbr1"
+    vlan: 63
+    mac: BC:24:11:04:AB:EE
+    ip: 10.255.255.251
+    vip: 10.255.255.249
+    netmask: 29
+    gateway: 10.255.255.254
+    vrid: 12
+  - name: ets
+    pve_iname: eth12
+    description: "ETS Interne - backup SMB/NFS vers NAS (VLAN 2206)"
+    bridge: "vmbr1"
+    vlan: 2206
+    mac: BC:24:11:D9:5B:40
+    ip: 10.194.24.203
+    vip: 10.194.24.201
+    netmask: 24
+    gateway:
+    vrid: 13

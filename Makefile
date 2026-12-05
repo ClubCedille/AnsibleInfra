@@ -2,6 +2,7 @@ infra_inventory = inventories/infra/hosts.ini
 lanets_inventory = inventories/lanets/hosts.ini
 kumulus_inventory = inventories/kumulus/hosts.ini
 sc_inventory = inventories/summercamp/hosts.ini
+vyos_inventory = inventories/vyos/hosts.ini
 
 # inventory_name=<infra|lanets|kumulus|sc|summercamp> force explicitement
 # l'inventaire (prioritaire sur la déduction automatique par cible ci-dessous).
@@ -25,6 +26,8 @@ else ifeq ($(inventory_name),sc)
 inventory ?= $(sc_inventory)
 else ifeq ($(inventory_name),summercamp)
 inventory ?= $(sc_inventory)
+else ifeq ($(inventory_name),vyos)
+inventory ?= $(vyos_inventory)
 else
 inventory ?= inventories/$(inventory_name)/hosts.ini
 endif
@@ -64,6 +67,7 @@ default_inventory_for = $(strip $(or \
 	$(and $(filter oneoff/sc-%,$(1)),$(sc_inventory)), \
 	$(and $(filter events/lanets/%,$(1)),$(lanets_inventory)), \
 	$(and $(filter kumulus/%,$(1)),$(kumulus_inventory)), \
+	$(and $(filter vyos/%,$(1)),$(vyos_inventory)), \
 	$(infra_inventory)))
 resolve_inventory = $(if $(inventory_explicit),$(inventory),$(1))
 

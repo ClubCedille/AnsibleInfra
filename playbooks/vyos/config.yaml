@@ -1,0 +1,75 @@
+---
+# Préconfiguration des routeurs VyOS sur leurs IP transitoires (.4/.5).
+# Les VIP .1 ne sont PAS configurées comme adresses d'interface : elles sont
+# portées par VRRP et prises d'un seul coup au cutover (OPNsense éteints).
+#
+# §4 de docs/vyos-migration/03-iac-et-adressage.md liste les sections encore
+# manquantes (firewall, policy route ETS, VPN, Ceph) avant exécution en prod.
+- name: Préconfigurer la paire VyOS
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+  # Ansible ignore le dossier group_vars/vyos/ quand le fichier group_vars/vyos.yaml
+  # existe : on charge donc explicitement la baseline des 43 règles firewall.
+  vars_files:
+    - ../../inventories/vyos/group_vars/vyos_firewall.yaml
+
+  tasks:
+    - name: Sécurité — refuser un hôte qui n'est pas un VyOS
+      ansible.builtin.assert:
+        that:
+          - ansible_network_os == 'vyos'
+          - vyos_hostname is match('^vyos0[12]$')
+        fail_msg: "Cible inattendue : ce playbook ne doit toucher que vyos01/vyos02"
+
+    - name: Sécurité — refuser une clé OSPF MD5 non vaultée
+      ansible.builtin.assert:
+        that:
+          - vyos_ospf.authentication.key_vaulted != "__TO_BE_VAULTED__"
+        fail_msg: >-
+          Remplacer vyos_ospf.authentication.key_vaulted par une string chiffrée
+          (ansible-vault encrypt_string '<clé>' --name vyos_ospf_md5_key_vaulted)
+
+    - name: Rendre les lignes de configuration depuis la source de vérité
+      ansible.builtin.set_fact:
+        vyos_lines: >-
+          {{ lookup('template', 'templates/config.j2').splitlines()
+             | select('match', '^set ') | list }}
+
+    - name: Afficher un extrait de ce qui sera poussé (dry-run humain)
+      ansible.builtin.debug:
+        var: vyos_lines[:6]
+        verbosity: 1
+
+    - name: Pousser la configuration (clé OSPF MD5 masquée)
+      vyos.vyos.vyos_config:
+        lines: "{{ vyos_lines }}"
+        save: true
+      no_log: true
+      diff: false
+      notify: Vérifier l'état HA
+
+    # À créer avant le T0 : lever les garde-fous de préconfig. vyos_config ne
+    # supprime pas de lignes ; utiliser delete explicite (voir runbook §2).
+    # - delete high-availability vrrp group <name> disable
+    # - set vyos_vrrp_enabled / vyos_dhcp_enabled / vyos_ospf_enabled / vyos_nat_enabled à true
+    # - re-pousser la config puis vérifier show vrrp / show ip ospf neighbor
+
+    - name: Contrôles opérationnels après commit
+      vyos.vyos.vyos_command:
+        commands:
+          - show vrrp
+          - show conntrack-sync status
+          - show dhcp server statistics
+          - show ip ospf neighbor
+      register: vyos_checks
+
+    - name: État HA / DHCP
+      ansible.builtin.debug:
+        var: vyos_checks.stdout_lines
+
+  handlers:
+    - name: Vérifier l'état HA
+      vyos.vyos.vyos_command:
+        commands:
+          - show vrrp

@@ -1,0 +1,22 @@
+---
+# Brouillon — hostname du routeur.
+# config.j2 ne l'émettait jamais (écart documenté dans 05-modules-vyos-mapping.md §6.5) :
+# les VyOS conservaient le hostname cloud-init.
+- name: VyOS — hostname
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - import_tasks: includes/vyos_guards.yaml
+
+    - name: Hostname + domaine (vyos_hostname)
+      vyos.vyos.vyos_hostname:
+        state: merged
+        config:
+          hostname: "{{ vyos_hostname }}"
+
+    - name: Domaine (vyos_system)
+      vyos.vyos.vyos_system:
+        state: merged
+        domain_name: "{{ vyos_domain }}"
