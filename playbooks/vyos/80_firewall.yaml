@@ -11,6 +11,10 @@
   hosts: vyos
   connection: network_cli
   gather_facts: false
+  # Ansible ignore group_vars/vyos/ quand group_vars/vyos.yaml existe : charger
+  # explicitement la baseline firewall (aucun groupe `vyos_firewall` dans hosts.ini).
+  vars_files:
+    - ../../inventories/vyos/group_vars/vyos_firewall.yaml
 
   tasks:
     - import_tasks: includes/vyos_guards.yaml
@@ -78,12 +82,12 @@
           {{ fw_in | default([]) + [
                { 'number': 900, 'action': 'accept', 'description': 'VRRP (proto 112)', 'protocol': '112' },
                { 'number': 910, 'action': 'accept', 'description': 'OSPF (proto 89)', 'protocol': '89' },
-               { 'number': 920, 'action': 'accept', 'description': 'conntrack-sync UDP 3780', 'protocol': 'udp', 'inbound_interface': { 'name': iface_by_net['ha-sync'] }, 'destination': { 'port': '3780' } },
-               { 'number': 930, 'action': 'accept', 'description': 'DHCP HA TCP 647', 'protocol': 'tcp', 'inbound_interface': { 'name': iface_by_net['ha-sync'] }, 'destination': { 'port': '647' } },
+               { 'number': 920, 'action': 'accept', 'description': 'conntrack-sync UDP ' ~ vyos_ha.conntrack_sync.port, 'protocol': 'udp', 'inbound_interface': { 'name': sync_iface }, 'destination': { 'port': vyos_ha.conntrack_sync.port | string } },
+               { 'number': 930, 'action': 'accept', 'description': 'DHCP HA TCP ' ~ vyos_services.dhcp.ha_port, 'protocol': 'tcp', 'inbound_interface': { 'name': sync_iface }, 'destination': { 'port': vyos_services.dhcp.ha_port | string } },
                { 'number': 940, 'action': 'accept', 'description': 'SSH management depuis LAN', 'protocol': 'tcp', 'inbound_interface': { 'name': iface_by_net['lan'] }, 'source': { 'address': lan_subnet }, 'destination': { 'port': '22' } } ] }}
       vars:
         lan: "{{ vm_nets | selectattr('name', 'equalto', 'lan') | first }}"
-        lan_subnet: "{{ (lan.ip ~ '/' ~ (lan.netmask | string)) | ipaddr('network') ~ '/' ~ ((lan.ip ~ '/' ~ (lan.netmask | string)) | ipaddr('prefix')) }}"
+        lan_subnet: "{{ subnet_by_net['lan'] }}"
 
     - name: Firewall — state-policy global (vyos_firewall_global)
       vyos.vyos.vyos_firewall_global:

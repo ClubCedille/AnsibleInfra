@@ -53,7 +53,7 @@ Tous les VLANs sont portés par le trunk `vtnet0`. Le WAN est `vtnet1`, la sync 
 | **2206** | **Infra ETS** | DHCP `10.194.24.0/24` | — | **opt6 / DHCP (présent)** | **absent** |
 | — | WAN | `142.137.247.0/24` | `142.137.247.101` (vhid 1) | wan / `.102` | opt1 / `.103` |
 | — | Sync (vtnet2) | `10.255.254.252/30` | — | `.253` | `.254` |
-| — | WireGuard | `10.254.0.0/24` | — | wg0 (pas d'IP config.xml) | wg0 (idem) |
+| — | WireGuard | `10.251.0.0/24` | — | wg0 (pas d'IP config.xml) | wg0 (idem) |
 
 **Observation :** la numérotation `optX` diverge entre nœuds. La migration VyOS doit
 utiliser des **noms normalisés par tag VLAN** (`vlan21`, `vlan40`, …) et non des `optX`.
@@ -221,10 +221,10 @@ fixer en phase 2/3.
 **Supprimer** : Kea/IDS/Netflow/monit désactivés, configurations VPN existantes (clés/certs),
 `optX` au profit de noms VLAN normalisés.
 
-**Conflits IP à traiter en phase 3** : `10.5.9.4` (k8s-shared-worker-5) et `10.5.9.5`
-(k8s-shared-controlplane-3, **réservation etcd pinned**) → on choisit les deux IP suivantes
-libres pour VyOS ; déplacement des VMs conflictuelles en étape ultérieure. Le VLAN 65 (/30)
-n'a pas de place pour deux IP de routeur.
+**Conflits IP (résolus en phase 3)** : `10.5.9.4` (k8s-shared-worker-5) et `10.5.9.5`
+(k8s-shared-controlplane-3, **réservation etcd pinned**) → repli sur `.8`/`.9` activé dans
+`vm_nets` (host_vars), VMs conservées en place. Le VLAN 65 (/30) historique n'avait pas de
+place pour deux IP de routeur ; il est renuméroté en `10.255.255.232/29` (doc 03).
 
 ---
 

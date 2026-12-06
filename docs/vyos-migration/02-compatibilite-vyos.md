@@ -36,7 +36,7 @@ service sans équivalent natif simple.
 | Redirection `8081` → `10.0.21.248:25565` | `nat destination` | ⚠️ | `round-robin` pf non traduit ; une seule cible → règle simple OK. |
 | Serveur DHCP ISC | `service dhcp-server` (**Kea**) | ⚠️ | shared-network / subnet / `subnet-id`, ranges, `static-mapping` (MAC etcd), options 3/6/15/119/26/43/114 supportées. |
 | DHCP HA (2 serveurs) | Kea HA `active-passive` (TCP 647) OU contrôle par script de transition VRRP | ⚠️ | À trancher : avec VRRP, les deux Kea écoutent sur leurs IP physiques. Recommandation : **Kea HA active-passive** + conntrack-sync, ou `transition-script` pour démarrer/arrêter Kea. |
-| VLAN 802.1Q sur trunk | `set interfaces ethernet eth0 vlan <tag>` → `eth0.<tag>` | ✅ | Nommage normalisé `eth0.21`, `eth0.2206`, etc. |
+| VLAN 802.1Q sur trunk | `set interfaces ethernet eth0 vlan <tag>` → `eth0.<tag>` | ✅ | Modèle **historique OPNsense** ; le déploiement VyOS utilise des interfaces directes (`vm_nets` : `eth1`, `eth12`, …), le tagging est fait côté PVE (voir doc 05 §2). |
 | MTU 9216 (Ceph) | `set interfaces ethernet eth0.15 mtu 9216` | ✅ | Jumbo frames supportés sur sous-interfaces VLAN. |
 | WireGuard (7 peers) | `interfaces wireguard wg0` | ✅ | Nouvelle instance dans un nouveau VLAN (décision phase 1). |
 | OpenVPN serveur | `openvpn server` natif | ✅ | Nouvelle CA / nouveau subnet (décision phase 1). |
@@ -152,20 +152,23 @@ d'un build à l'autre (le passage au nouveau firewall nftables en est la preuve)
 
 - [ ] Build ISO/qcow2 avec la liste de packages ci-dessus + épinglage du ref.
 - [ ] Boot QEMU : cloud-init crée le user + clé SSH + IP mgmt ; Ansible `vyos.vyos` se connecte.
-- [ ] VRRP : **11 groupes** (7 hérités + Ceph + 3 peering ; 1003/1010/500 décommissionnés),
-      mêmes vrid, priority 200/100,
-      sync-group unique, `show vrrp`.
+- [ ] VRRP : **12 groupes** (wan, lan, cicd, monitoring, utilitaires, ceph, k8s-shared,
+      k8s-poc, 3 peering, ETS ; 1003/1010/500 décommissionnés), VRID séquentiels 2–13
+      (`vm_nets`), priority 200/100, GARP configurés, sync-group unique, `show vrrp`.
 - [ ] conntrack-sync sur VLAN 254 /30 en unicast, `show conntrack-sync status/statistics`.
 - [ ] DHCP Kea **active-passive** : ranges, **4 static mappings etcd**, options, TCP 647 sur VLAN 254.
 - [ ] Firewall : équivalent des 43 règles + anti-lockout explicite ; test `reply-to`/policy route ETS.
 - [ ] NAT : sortant, `8081 → 10.0.21.248`, isakmp `static-port`.
 - [ ] WireGuard **sans VLAN** (`wg0`, `10.251.0.0/24`, 7 peers) + OpenVPN (`10.251.1.0/24`,
       nouvelle CA) : handshake depuis l'extérieur sur `142.137.247.101`.
-- [ ] OSPF **area 0 + MD5** sur `eth0.63/64/65` : `show ip ospf neighbor`, clé vaultée,
-      redistribution filtrée à `10.0.21.50/32` seulement.
+- [ ] OSPF **area 0 + MD5** sur `eth9`/`eth10`/`eth11` (`pve_iname` de eclipse/peering-64/peering-63) :
+      `show ip ospf neighbor`, clé vaultée, redistribution filtrée à `10.0.21.50/32`
+      (métrique 20 sur vyos01 / 200 sur vyos02).
 - [ ] Syslog vers Alloy :5140/5141 + métriques node_exporter/textfile dans Grafana.
-- [ ] Ceph **VLAN 16 / `10.0.16.0/24`** : MTU 9216, VRRP `.1`, physiques `.4`/`.5`.
-- [ ] Cutover big-bang : vérifier que le voisinage ARP conserve le MAC `00:00:5e:00:01:<id>`.
+- [ ] Ceph **VLAN 16 / `10.0.16.0/24`** : MTU 9216, VRRP `.1`, physiques `.4`/`.5`
+      (L2 plat et jumbo déjà en place avant le cutover — portée PR #129).
+- [ ] Cutover big-bang : les VRID n'étant pas les VHID CARP, vérifier le réapprentissage ARP
+      et l'efficacité des GARP (`show vrrp`, `show arp` chez les voisins).
 
 ---
 

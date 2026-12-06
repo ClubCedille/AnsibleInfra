@@ -28,5 +28,5 @@
               - afi: ipv4
                 routes: >-
                   {{ [ { 'dest': '0.0.0.0/0',
-                         'next_hops': [ { 'forward_router_address': vyos_remote_links.default_gateway } ] } ]
+                         'next_hops': [ { 'forward_router_address': wan_gateway } ] } ]
                      + event_routes }}

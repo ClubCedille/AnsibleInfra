@@ -1,7 +1,11 @@
 ---
 # Garde-fous et variables dérivées, importés en tête de chaque playbook playbooks/vyos/.
-# Source de vérité des interfaces : vm_nets (host_vars) — pve_iname = nom d'interface
-# généré par Proxmox. vyos_networks est déprécié : ne plus l'utiliser.
+# Source de vérité des interfaces/IP : `vm_nets` dans les host_vars — pve_iname = nom
+# d'interface généré par Proxmox. Aucune interface ni IP locale ne doit être relue
+# depuis les group_vars. `vyos_networks` a été supprimé (voir doc 05 §4).
+# TODO : alternative possible (PR kumulus #118) = subnets centralisés en
+# group_vars/all + `ansible.utils.nthhost` pour dériver les IP dans les host_vars ;
+# documentée mais NON appliquée pour l'instant (doc 05 §4.1).
 
 - name: Sécurité — refuser un hôte qui n'est pas un VyOS
   ansible.builtin.assert:
@@ -19,17 +23,65 @@
       (ansible-vault encrypt_string '<clé>' --name vyos_ospf_md5_key_vaulted)
   when: vyos_ospf_enabled | bool
 
-- name: "Interface par nom de réseau (source de vérité : vm_nets)"
+- name: Voisin de la paire (les host_vars de l'autre nœud)
+  ansible.builtin.set_fact:
+    peer_host: "{{ groups['vyos'] | reject('equalto', inventory_hostname) | first }}"
+
+- name: Sécurité — vm_nets cohérents entre vyos01 et vyos02
+  ansible.builtin.assert:
+    that:
+      - vm_nets | map(attribute='name') | list == peer_nets | map(attribute='name') | list
+      - vm_nets | map(attribute='pve_iname') | list == peer_nets | map(attribute='pve_iname') | list
+      - vm_nets | map(attribute='netmask') | list == peer_nets | map(attribute='netmask') | list
+      - local_vrrp_nets | map(attribute='vip') | list == peer_vrrp_nets | map(attribute='vip') | list
+      - local_vrrp_nets | map(attribute='vrid') | list == peer_vrrp_nets | map(attribute='vrid') | list
+      - (local_vrrp_nets | map(attribute='vrid') | list | unique | length) == (local_vrrp_nets | length)
+      - local_vrrp_nets | map(attribute='ip') | list != peer_vrrp_nets | map(attribute='ip') | list
+    fail_msg: >-
+      vm_nets diverge entre les deux nœuds (noms, interfaces, netmasks, VIP ou VRID),
+      ou deux réseaux partagent le même VRID : corriger les host_vars avant déploiement.
+  vars:
+    peer_nets: "{{ hostvars[peer_host]['vm_nets'] }}"
+    local_vrrp_nets: "{{ vm_nets | selectattr('vrid', 'defined') | list }}"
+    peer_vrrp_nets: "{{ peer_nets | selectattr('vrid', 'defined') | list }}"
+
+- name: Cartes dérivées de vm_nets (host_vars)
   ansible.builtin.set_fact:
     iface_by_net: "{{ vm_nets | items2dict(key_name='name', value_name='pve_iname') }}"
-
-- name: Réseaux avec un VRID (futurs groupes VRRP)
-  ansible.builtin.set_fact:
+    local_ip_by_net: "{{ vm_nets | items2dict(key_name='name', value_name='ip') }}"
+    peer_ip_by_net: "{{ hostvars[peer_host]['vm_nets'] | items2dict(key_name='name', value_name='ip') }}"
+    vip_by_net: "{{ vm_nets | selectattr('vip', 'defined') | items2dict(key_name='name', value_name='vip') }}"
     vrrp_nets: "{{ vm_nets | selectattr('vrid', 'defined') | list }}"
+    ospf_ifaces: "{{ vm_nets | selectattr('name', 'in', ['eclipse', 'peering-64', 'peering-63']) | map(attribute='pve_iname') | list }}"
 
-# Alias anciens noms d'interface (config.j2) → nom de réseau vm_nets.
+- name: CIDR dérivé par réseau (vm_nets)
+  ansible.builtin.set_fact:
+    nets_with_subnet: >-
+      {{ nets_with_subnet | default([]) + [
+           item | combine({'subnet': ((item.ip ~ '/' ~ (item.netmask | string)) | ipaddr('network'))
+                                     ~ '/' ~ ((item.ip ~ '/' ~ (item.netmask | string)) | ipaddr('prefix'))}) ] }}
+  loop: "{{ vm_nets }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Carte des CIDR par réseau
+  ansible.builtin.set_fact:
+    subnet_by_net: "{{ nets_with_subnet | items2dict(key_name='name', value_name='subnet') }}"
+
+- name: Raccourcis d'interface et d'adresse
+  ansible.builtin.set_fact:
+    sync_iface: "{{ iface_by_net['ha-sync'] }}"
+    sync_subnet: "{{ subnet_by_net['ha-sync'] }}"
+    peer_sync_ip: "{{ peer_ip_by_net['ha-sync'] }}"
+    wan_iface: "{{ iface_by_net['wan'] }}"
+    wan_gateway: "{{ (vm_nets | selectattr('name', 'equalto', 'wan') | first).gateway }}"
+    wan_vip: "{{ vip_by_net['wan'] }}"
+
+# Alias anciennes interfaces (config.j2 / baseline firewall) → nom de réseau vm_nets.
 # Les valeurs absentes de vm_nets (services, k8s03, k8s10) produisent des
 # règles « mortes » filtrées automatiquement dans 80_firewall.yaml.
+# TODO : supprimer cette couche quand vyos_firewall.yaml sera réécrit avec des
+# noms de réseaux vm_nets au lieu des anciens noms d'interface.
 - name: Alias anciennes interfaces → réseau
   ansible.builtin.set_fact:
     vyos_iface_alias:

@@ -1,10 +1,18 @@
 ---
-# Source de vérité unique pour la configuration des routeurs VyOS.
+# Paramètres de service PARTAGÉS des routeurs VyOS (HA, routes, DHCP, NAT, OSPF, VPN).
 # Voir docs/vyos-migration/01-inventaire-etat-final.md (état live) et
-# docs/vyos-migration/02-compatibilite-vyos.md (équivalences).
+# docs/vyos-migration/05-modules-vyos-mapping.md (mapping des playbooks).
 #
-# IMPORTANT : les VIP (`.1`) ne sont PAS des adresses d'interface. Elles sont
-# déclarées uniquement dans `vrrp.address` et prises au cutover.
+# IMPORTANT — source de vérité des interfaces/IP : `vm_nets` dans les host_vars
+# (`inventories/vyos/host_vars/vyos0{1,2}...yaml`). Aucune interface ni adresse
+# d'interface ne doit être redéclarée ici. Les VIP (`.1`) ne sont PAS des adresses
+# d'interface : elles sont portées par VRRP et prises au cutover.
+#
+# TODO (idée non retenue pour l'instant, inspirée de la PR kumulus #118) :
+# centraliser les blocs de réseaux (`subnets`) dans `group_vars/all/subnets.yaml`
+# et dériver les IP des hôtes avec `ansible.utils.nthhost` dans les host_vars.
+# À n'envisager que si la factorisation devient nécessaire : pour l'instant chaque
+# hôte porte explicitement ses interfaces/IP dans `vm_nets`.
 
 ansible_user: localadmin
 
@@ -62,27 +70,28 @@ vyos_vrrp_enabled: false
 vyos_dhcp_enabled: false
 vyos_ospf_enabled: false
 vyos_nat_enabled: false
+vyos_vpn_enabled: false
 # Écarte les 6 règles firewall sur vtun0/wg0 tant que le VPN n'est pas déployé
 # (interfaces inexistantes avant le playbook 90_vpn). Passer
 # -e vyos_firewall_skip_vpn_rules=true pour les ignorer, ou basculer en false
 # de façon durable une fois le VPN en place.
 vyos_firewall_skip_vpn_rules: false
 
-# VLANs retires de production (1003, 1010, 500) : ni interface, ni VRRP, ni DHCP, ni regles.
-vyos_decommissioned_interfaces: [eth0.500, eth0.1003, eth0.1010]
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Hauteur de bascule : VRRP + conntrack-sync
+# Les interfaces/IP de sync viennent de `vm_nets` (host_vars, net `ha-sync`) :
+# plus de sync_vlan/sync_subnet/sync_ip_0N dupliqués ici.
 # ─────────────────────────────────────────────────────────────────────────────
 vyos_ha:
   sync_group: ALL_VIPS
   vrrp_version: 2
   preempt_delay: 60 # >= conntrack-sync purge-timeout
-  # pfsync (vtnet2 / 10.255.254.252/30) remplacé par un NOUVEAU VLAN /30.
-  sync_vlan: 254
-  sync_subnet: 10.0.254.0/30
-  sync_ip_01: 10.0.254.1
-  sync_ip_02: 10.0.254.2
+  # Les VRID de vm_nets (2–13) ne reprennent pas les VHID CARP : on force des GARP
+  # au passage MASTER pour éviter un ARP stale au cutover (à valider en lab).
+  garp:
+    master_repeat: 10
+    master_refresh: 300
+    master_refresh_repeat: 3
   conntrack_sync:
     protocol: [tcp, udp, icmp]
     port: 3780
@@ -90,161 +99,19 @@ vyos_ha:
     startup_resync: true
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Réseaux hérités de la paire OPNsense (union contrôlée)
-# router_ip_* = IP physique transitoire des VyOS (PAS la VIP)
-# ─────────────────────────────────────────────────────────────────────────────
-vyos_networks:
-  - name: lan
-    vlan: 21
-    subnet: 10.0.21.0/24
-    vip: 10.0.21.1
-    vrid: 2
-    router_ip_01: 10.0.21.4
-    router_ip_02: 10.0.21.5
-    description: LAN / management
-
-  - name: cicd
-    vlan: 40
-    subnet: 10.0.40.0/24
-    vip: 10.0.40.1
-    vrid: 17
-    router_ip_01: 10.0.40.4
-    router_ip_02: 10.0.40.5
-    description: CI/CD
-
-  - name: monitoring
-    vlan: 45
-    subnet: 10.0.45.0/24
-    vip: 10.0.45.1
-    vrid: 18
-    router_ip_01: 10.0.45.4
-    router_ip_02: 10.0.45.5
-    description: Monitoring
-
-  - name: utilitaires
-    vlan: 48
-    subnet: 10.0.48.0/24
-    vip: 10.0.48.1
-    vrid: 19
-    router_ip_01: 10.0.48.4
-    router_ip_02: 10.0.48.5
-    description: Utilitaires
-
-  - name: services
-    vlan: 500
-    subnet: 10.5.0.0/24
-    vip: 10.5.0.1
-    vrid: 4
-    router_ip_01: 10.5.0.4
-    router_ip_02: 10.5.0.5
-    description: services (k8s inter-nœuds)
-    decommission: true # sortie de production (décision 2026-12-03)
-
-  - name: ceph-public
-    vlan: 16
-    subnet: 10.0.16.0/24
-    vip: 10.0.16.1
-    vrid: 16
-    router_ip_01: 10.0.16.4
-    router_ip_02: 10.0.16.5
-    description: "Ceph public_network (MTU 9216, lien VyOS pour routage futur)"
-    mtu: 9216
-
-  - name: k8s03
-    vlan: 1003
-    subnet: 10.10.1.128/25
-    vip: 10.10.1.129
-    vrid: 3
-    router_ip_01: 10.10.1.132
-    router_ip_02: 10.10.1.133
-    description: "k8s03 sandbox (sous-réseau non-.0 : .132/.133)"
-    decommission: true # sortie de production (décision 2026-12-03)
-
-  - name: k8s09
-    vlan: 1009
-    subnet: 10.5.9.0/24
-    vip: 10.5.9.1
-    vrid: 5
-    router_ip_01: 10.5.9.8
-    router_ip_02: 10.5.9.9
-    description: k8s09 shared (repli .8/.9, anciens .4/.5 conservés par les VMs)
-
-  - name: k8s10
-    vlan: 1010
-    subnet: 10.5.10.0/24
-    vip: 10.5.10.1
-    vrid: 6
-    router_ip_01: 10.5.10.4
-    router_ip_02: 10.5.10.5
-    description: k8s10 production-v2
-    decommission: true # sortie de production (décision 2026-12-03)
-
-  - name: k8spoc
-    vlan: 1300
-    subnet: 10.0.130.0/24
-    vip: 10.0.130.1
-    vrid: 7
-    router_ip_01: 10.0.130.4
-    router_ip_02: 10.0.130.5
-    description: k8s poc
-
-  # ── Liens de peering point-à-point (VLSM sur 10.255.255.0/24, /29, ordre inversé) ──
-  # Pattern par lien : .1 = notre CARP, .2/.3 = nos firewalls, .4/.5/.6 = leur côté,
-  # peering vers .6 (avant le broadcast .7). OSPF area 0 + MD5 sur ces seuls liens.
-  - name: eclipse
-    vlan: 65
-    subnet: 10.255.255.232/29
-    vip: 10.255.255.233
-    vrid: 65
-    router_ip_01: 10.255.255.234
-    router_ip_02: 10.255.255.235
-    peer_ip: 10.255.255.238
-    description: "Peering externe #3 (ex-Eclipse, ex-/30)"
-
-  - name: peering-64
-    vlan: 64
-    subnet: 10.255.255.240/29
-    vip: 10.255.255.241
-    vrid: 64
-    router_ip_01: 10.255.255.242
-    router_ip_02: 10.255.255.243
-    peer_ip: 10.255.255.246
-    description: "Peering externe #2"
-
-  - name: peering-63
-    vlan: 63
-    subnet: 10.255.255.248/29
-    vip: 10.255.255.249
-    vrid: 63
-    router_ip_01: 10.255.255.250
-    router_ip_02: 10.255.255.251
-    peer_ip: 10.255.255.254
-    description: "Peering externe #1"
-
-  - name: wan
-    vlan: null
-    subnet: 142.137.247.0/24
-    vip: 142.137.247.101
-    vrid: 1
-    router_ip_01: 142.137.247.104
-    router_ip_02: 142.137.247.105
-    description: "WAN (VIP .101 conservee, IPs physiques .102/.103 liberees)"
-
-# ─────────────────────────────────────────────────────────────────────────────
 # Liens distants conservés
 # ─────────────────────────────────────────────────────────────────────────────
 vyos_remote_links:
-  default_gateway: 142.137.247.1
-  event_gateway: 10.0.21.221
+  # default_gateway = gateway du net `wan` dans vm_nets (host_vars) — pas dupliqué ici.
+  event_gateway: 10.0.21.221 # passerelle événement externe (via 10.0.21.221)
   event_routes:
     - 10.66.0.0/16
     - 10.67.0.0/16
     - 10.68.0.0/16
     - 10.69.0.0/16
   ets:
-    vlan: 2206
+    net: ets # VLAN/ip/subnet : vm_nets (host_vars, eth12 / VLAN 2206)
     upstream_gateway: 10.194.24.1
-    source_net: 10.194.24.0/24
     nas_targets: [10.194.24.45, 10.0.21.50]
     # pf `reply-to` → policy route (à valider en lab)
     ports: [111, 139, 445, 137, 138, 2049]
@@ -261,30 +128,13 @@ vyos_services:
     ha_port: 647
     name_servers: [10.0.48.11, 10.0.48.12] # VM DNS dédiées (VLAN 48)
     domain_name: etsmtl.club
+    static_mapping_network: k8s-shared # nom vm_nets portant les réservations etcd
+    # `router` (default-router) = VIP du net vm_nets correspondant : dérivé en guards.
     ranges:
-      k8s-shared:
-        { subnet_id: 9, start: 10.5.9.11, stop: 10.5.9.254, router: 10.5.9.1 }
-      cicd:
-        {
-          subnet_id: 40,
-          start: 10.0.40.10,
-          stop: 10.0.40.254,
-          router: 10.0.40.1,
-        }
-      monitoring:
-        {
-          subnet_id: 45,
-          start: 10.0.45.10,
-          stop: 10.0.45.254,
-          router: 10.0.45.1,
-        }
-      utilitaires:
-        {
-          subnet_id: 48,
-          start: 10.0.48.10,
-          stop: 10.0.48.254,
-          router: 10.0.48.1,
-        }
+      k8s-shared: { subnet_id: 9, start: 10.5.9.11, stop: 10.5.9.254 }
+      cicd: { subnet_id: 40, start: 10.0.40.10, stop: 10.0.40.254 }
+      monitoring: { subnet_id: 45, start: 10.0.45.10, stop: 10.0.45.254 }
+      utilitaires: { subnet_id: 48, start: 10.0.48.10, stop: 10.0.48.254 }
     static_mappings:
       k8s-shared-controlplane-0: { mac: "bc:24:11:80:50:42", ip: 10.5.9.6 }
       k8s-shared-controlplane-1: { mac: "bc:24:11:e8:16:6a", ip: 10.5.9.7 }
@@ -298,7 +148,7 @@ vyos_services:
     peers_count: 7
     peer_first: 10.251.0.2
     peer_last: 10.251.0.8
-    endpoint_vip: 142.137.247.101
+    # endpoint = VIP du net `wan` dans vm_nets (host_vars) — pas dupliqué ici.
     listen_port: 51820
     # Aucune clé/certificat n'est migré : tout est régénéré au déploiement.
   openvpn:
@@ -308,14 +158,12 @@ vyos_services:
     server_address: 10.251.1.1
     ca: new
     listen_port: 1194
-    endpoint_vip: 142.137.247.101
+    # endpoint = VIP du net `wan` dans vm_nets (host_vars) — pas dupliqué ici.
   ceph:
-    public_network: 10.0.16.0/24
-    vlan: 16
-    mtu: 9216
+    net: ceph-public # subnet/VLAN/MTU : vm_nets (host_vars)
     vyos_link: true # VRRP VIP .1 + physiques .4/.5 (pattern standard)
   nat:
-    outbound_vip: 142.137.247.101
+    # translation = VIP du net `wan` dans vm_nets (host_vars) — pas dupliquée ici.
     # VLANs autorises a sortir (decision revue #128). 16 = L2 Ceph, pas de NAT.
     # 1009 (k8s-shared) RESTE en production et garde son NAT.
     # Sortent de production : 1003 (k8s03), 1010 (k8s10), 500 (services) -> plus de NAT.
@@ -333,8 +181,8 @@ vyos_services:
 vyos_ospf:
   area: "0"
   # router-id unique par nœud (host_vars), sinon adjacences instables entre vyos01/02.
-  # pve_iname des nets eclipse/peering-64/peering-63 (source : vm_nets)
-  interfaces: [eth9, eth10, eth11]
+  # Interfaces de peering = pve_iname des nets eclipse/peering-64/peering-63 (vm_nets),
+  # dérivées dans les guards — plus de liste d'interfaces figée ici.
   network_type: broadcast # /29 avec 3 routeurs : pas de point-to-point
   authentication:
     type: md5

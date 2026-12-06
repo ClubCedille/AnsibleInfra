@@ -1,50 +1,48 @@
-{# Génère les lignes `set` VyOS à partir de inventories/vyos/group_vars/vyos.yaml.
-   Poussées via vyos_config (le module ajoute, il ne supprime pas) : permet de
-   préconfigurer les nœuds sur leurs IP transitoires .4/.5 AVANT le cutover.
-   Les VIP .1 n'apparaissent QUE dans les groupes VRRP. #}
-{% set node = vyos_node_index | string %}
-{% set router_key = 'router_ip_0' ~ node %}
-{% set sync_key = 'sync_ip_0' ~ node %}
-{% set peer_index = 1 if vyos_node_index == 2 else 2 %}
-{% set peer_key = 'sync_ip_0' ~ (peer_index | string) %}
+{# Référence monolithique (parité avec l'état OPNsense). NON utilisée pour le
+   déploiement : voir playbooks/vyos/vyos.yaml et docs/vyos-migration/05.
+   Source de vérité des interfaces/IP : vm_nets (host_vars). Les group_vars ne
+   portent que les paramètres de service partagés. #}
+{% set peer_name = groups['vyos'] | reject('equalto', inventory_hostname) | first %}
+{% set peer_nets = hostvars[peer_name]['vm_nets'] %}
+{% set wan = vm_nets | selectattr('name', 'equalto', 'wan') | first %}
+{% set lan = vm_nets | selectattr('name', 'equalto', 'lan') | first %}
+{% set sync = vm_nets | selectattr('name', 'equalto', 'ha-sync') | first %}
+{% set sync_peer = peer_nets | selectattr('name', 'equalto', 'ha-sync') | first %}
+{% set vrrp_nets_list = vm_nets | selectattr('vrid', 'defined') | list %}
+{% set ospf_nets_list = vm_nets | selectattr('name', 'in', ['eclipse', 'peering-64', 'peering-63']) | list %}
+{% macro cidr(n) -%}
+{{ ((n.ip ~ '/' ~ (n.netmask | string)) | ipaddr('network')) ~ '/' ~ ((n.ip ~ '/' ~ (n.netmask | string)) | ipaddr('prefix')) }}
+{%- endmacro %}
 
-### Interfaces VLAN du trunk + IP transitoires
-set interfaces ethernet eth0 mtu 9216 # parent jumbo : un vif ne peut pas depasser son parent
-{% for n in vyos_networks if n.vlan is not none and n.get(router_key) and not n.get('decommission') %}
-set interfaces ethernet eth0 vlan {{ n.vlan }}
-set interfaces ethernet eth0.{{ n.vlan }} description "{{ n.description }}"
-set interfaces ethernet eth0.{{ n.vlan }} address {{ n[router_key] }}/{{ n.subnet | ipaddr('prefix') }}
-set interfaces ethernet eth0.{{ n.vlan }} mtu {{ n.mtu | default(1500) }}
+### Interfaces directes (le tagging 802.1Q est fait côté Proxmox, pas de vifs)
+{% for n in vm_nets %}
+set interfaces ethernet {{ n.pve_iname }} description "{{ n.description }}"
+set interfaces ethernet {{ n.pve_iname }} address {{ n.ip }}/{{ n.netmask }}
+set interfaces ethernet {{ n.pve_iname }} mtu {{ n.mtu | default(1500) }}
 {% endfor %}
-### Lien de sync HA (nouveau VLAN 254)
-set interfaces ethernet eth0 vlan {{ vyos_ha.sync_vlan }}
-set interfaces ethernet eth0.{{ vyos_ha.sync_vlan }} description "HA conntrack-sync"
-set interfaces ethernet eth0.{{ vyos_ha.sync_vlan }} address {{ vyos_ha[sync_key] }}/{{ vyos_ha.sync_subnet | ipaddr('prefix') }}
-set interfaces ethernet eth0.{{ vyos_ha.sync_vlan }} mtu 1500
-### WAN
-set interfaces ethernet eth1 mtu 1500
-set interfaces ethernet eth1 description "WAN"
-set interfaces ethernet eth1 address {{ (vyos_networks | selectattr('name', 'equalto', 'wan') | first)[router_key] }}/24
 
-### VRRP — mêmes vrid que les vhid CARP (pas de rfc3768 : on prend la MAC donnee par keepalived)
-{% for n in vyos_networks if n.get('vrid') and n.get('vip') and not n.get('decommission') %}
-{% set iface = 'eth1' if n.name == 'wan' else 'eth0.' ~ n.vlan %}
+### VRRP — les .1 ne sont jamais des adresses d'interface
+set high-availability vrrp global-parameters version {{ vyos_ha.vrrp_version }}
+set high-availability vrrp global-parameters garp master-repeat {{ vyos_ha.garp.master_repeat }}
+set high-availability vrrp global-parameters garp master-refresh {{ vyos_ha.garp.master_refresh }}
+set high-availability vrrp global-parameters garp master-refresh-repeat {{ vyos_ha.garp.master_refresh_repeat }}
+{% for n in vrrp_nets_list %}
 set high-availability vrrp group {{ n.name }} description "{{ n.description }}"
-set high-availability vrrp group {{ n.name }} interface {{ iface }}
+set high-availability vrrp group {{ n.name }} interface {{ n.pve_iname }}
 set high-availability vrrp group {{ n.name }} vrid {{ n.vrid }}
-set high-availability vrrp group {{ n.name }} address {{ n.vip }}/{{ n.subnet | ipaddr('prefix') }}
+set high-availability vrrp group {{ n.name }} address {{ n.vip }}/{{ n.netmask }}
 set high-availability vrrp group {{ n.name }} priority {{ vyos_vrrp_priority }}
 set high-availability vrrp group {{ n.name }} preempt-delay {{ vyos_ha.preempt_delay }}
 {% if not vyos_vrrp_enabled %}
-set high-availability vrrp group {{ n.name }} disable # garde-fou preconfig, leve au T0
+set high-availability vrrp group {{ n.name }} disable # garde-fou préconfig, levé au T0
 {% endif %}
 set high-availability vrrp sync-group {{ vyos_ha.sync_group }} member {{ n.name }}
 {% endfor %}
 
 ### conntrack-sync (remplace pfsync)
 set service conntrack-sync failover-mechanism vrrp sync-group {{ vyos_ha.sync_group }}
-set service conntrack-sync interface eth0.{{ vyos_ha.sync_vlan }} peer {{ vyos_ha[peer_key] }}
-set service conntrack-sync interface eth0.{{ vyos_ha.sync_vlan }} port {{ vyos_ha.conntrack_sync.port }}
+set service conntrack-sync interface {{ sync.pve_iname }} peer {{ sync_peer.ip }}
+set service conntrack-sync interface {{ sync.pve_iname }} port {{ vyos_ha.conntrack_sync.port }}
 {% for proto in vyos_ha.conntrack_sync.protocol %}
 set service conntrack-sync accept-protocol {{ proto }}
 {% endfor %}
@@ -54,29 +52,29 @@ set service conntrack-sync startup-resync
 {% endif %}
 
 ### Routage
-set protocols static route 0.0.0.0/0 next-hop {{ vyos_remote_links.default_gateway }}
+set protocols static route 0.0.0.0/0 next-hop {{ wan.gateway }}
 {% for r in vyos_remote_links.event_routes %}
 set protocols static route {{ r }} next-hop {{ vyos_remote_links.event_gateway }}
 {% endfor %}
 
-### OSPF area 0 + MD5 sur les seuls liens de peering (desactive en preconfig)
+### OSPF area 0 + MD5 sur les liens de peering (désactivé en préconfig)
 {% if vyos_ospf_enabled %}
 set protocols ospf parameters router-id {{ vyos_ospf_router_id }}
 set protocols ospf passive-interface default
 set protocols ospf area {{ vyos_ospf.area }} authentication md5
-{% for iface in vyos_ospf.interfaces %}
-set protocols ospf interface {{ iface }} area {{ vyos_ospf.area }}
-set protocols ospf interface {{ iface }} passive disable
-set protocols ospf interface {{ iface }} network {{ vyos_ospf.network_type }}
-set protocols ospf interface {{ iface }} authentication md5 key-id 1 md5-key {{ vyos_ospf.authentication.key_vaulted }}
+{% for n in ospf_nets_list %}
+set protocols ospf interface {{ n.pve_iname }} area {{ vyos_ospf.area }}
+set protocols ospf interface {{ n.pve_iname }} passive disable
+set protocols ospf interface {{ n.pve_iname }} network {{ vyos_ospf.network_type }}
+set protocols ospf interface {{ n.pve_iname }} authentication md5 key-id 1 md5-key {{ vyos_ospf.authentication.key_vaulted }}
 {% endfor %}
-{# Ancrage statique du /32 : next-hop etait le VIP (self), on lie a l'interface. #}
 {% for p in vyos_ospf.exported_prefixes %}
-set protocols static route {{ p }} interface eth0.21
+set protocols static route {{ p }} interface {{ lan.pve_iname }}
 set policy prefix-list OSPF-EXPORT rule {{ loop.index }} action permit
 set policy prefix-list OSPF-EXPORT rule {{ loop.index }} prefix {{ p }}
 {% endfor %}
 set policy route-map OSPF-EXPORT rule 10 action permit
+set policy route-map OSPF-EXPORT rule 10 set metric {{ vyos_ospf_export_metric }}
 set policy route-map OSPF-EXPORT rule 10 match ip address prefix-list OSPF-EXPORT
 set protocols ospf redistribute static route-map OSPF-EXPORT
 set protocols ospf log-adjacency-changes
@@ -87,55 +85,68 @@ set system syslog remote {{ vyos_services.syslog.host }} facility all level info
 set system syslog remote {{ vyos_services.syslog.host }} protocol {{ vyos_services.syslog.protocol }}
 set system syslog remote {{ vyos_services.syslog.host }} port {{ vyos_syslog_port }}
 
-### DHCP (Kea) — ranges + réservations etcd (desactive en preconfig)
+### DHCP (Kea) — ranges + réservations etcd (désactivé en préconfig)
 {% if vyos_dhcp_enabled %}
-{% for n in vyos_networks if vyos_services.dhcp.ranges.get(n.name) and not n.get('decommission') %}
+{% for n in vm_nets if vyos_services.dhcp.ranges.get(n.name) %}
 {% set rng = vyos_services.dhcp.ranges[n.name] %}
-set service dhcp-server shared-network-name {{ n.name }} subnet {{ n.subnet }} subnet-id {{ rng.subnet_id }}
-set service dhcp-server shared-network-name {{ n.name }} subnet {{ n.subnet }} range 0 start {{ rng.start }}
-set service dhcp-server shared-network-name {{ n.name }} subnet {{ n.subnet }} range 0 stop {{ rng.stop }}
-set service dhcp-server shared-network-name {{ n.name }} subnet {{ n.subnet }} option default-router {{ rng.router }}
+set service dhcp-server shared-network-name {{ n.name }} subnet {{ cidr(n) }} subnet-id {{ rng.subnet_id }}
+set service dhcp-server shared-network-name {{ n.name }} subnet {{ cidr(n) }} range 0 start {{ rng.start }}
+set service dhcp-server shared-network-name {{ n.name }} subnet {{ cidr(n) }} range 0 stop {{ rng.stop }}
+set service dhcp-server shared-network-name {{ n.name }} subnet {{ cidr(n) }} option default-router {{ n.vip }}
 {% for ns in vyos_services.dhcp.name_servers %}
-set service dhcp-server shared-network-name {{ n.name }} subnet {{ n.subnet }} option name-server {{ ns }}
+set service dhcp-server shared-network-name {{ n.name }} subnet {{ cidr(n) }} option name-server {{ ns }}
 {% endfor %}
-set service dhcp-server shared-network-name {{ n.name }} subnet {{ n.subnet }} option domain-name {{ vyos_services.dhcp.domain_name }}
+set service dhcp-server shared-network-name {{ n.name }} subnet {{ cidr(n) }} option domain-name {{ vyos_services.dhcp.domain_name }}
 {% endfor %}
+{% set dhnet = vm_nets | selectattr('name', 'equalto', vyos_services.dhcp.static_mapping_network) | first %}
 {% for host, mapping in vyos_services.dhcp.static_mappings.items() %}
-set service dhcp-server shared-network-name k8s09 subnet 10.5.9.0/24 static-mapping {{ host }} mac {{ mapping.mac }}
-set service dhcp-server shared-network-name k8s09 subnet 10.5.9.0/24 static-mapping {{ host }} ip-address {{ mapping.ip }}
+set service dhcp-server shared-network-name {{ dhnet.name }} subnet {{ cidr(dhnet) }} static-mapping {{ host }} mac {{ mapping.mac }}
+set service dhcp-server shared-network-name {{ dhnet.name }} subnet {{ cidr(dhnet) }} static-mapping {{ host }} ip-address {{ mapping.ip }}
 {% endfor %}
 set service dhcp-server high-availability mode {{ vyos_services.dhcp.mode }}
-set service dhcp-server high-availability source-address {{ vyos_ha[sync_key] }}
-set service dhcp-server high-availability name {{ 'vyos02' if vyos_node_index == 1 else 'vyos01' }}
-set service dhcp-server high-availability remote {{ vyos_ha[peer_key] }}
+set service dhcp-server high-availability source-address {{ sync.ip }}
+set service dhcp-server high-availability name {{ hostvars[peer_name]['vyos_hostname'] }}
+set service dhcp-server high-availability remote {{ sync_peer.ip }}
 set service dhcp-server high-availability status {{ 'primary' if vyos_node_index == 1 else 'secondary' }}
 {% endif %}
 
-### NAT sortant — VLANs autorises (desactive en preconfig)
+### NAT sortant — VLANs autorisés (désactivé en préconfig)
 {% if vyos_nat_enabled %}
 {% for name in vyos_services.nat.nat_vlans %}
-{% set n = vyos_networks | selectattr('name', 'equalto', name) | first %}
-set nat source rule {{ 100 + loop.index * 10 }} outbound-interface eth1
-set nat source rule {{ 100 + loop.index * 10 }} source address {{ n.subnet }}
-set nat source rule {{ 100 + loop.index * 10 }} translation address {{ vyos_services.nat.outbound_vip }}
+{% set n = vm_nets | selectattr('name', 'equalto', name) | first %}
+{% set rid = 100 + (vyos_services.nat.nat_vlans.index(name) * 10) %}
+set nat source rule {{ rid }} outbound-interface {{ wan.pve_iname }}
+set nat source rule {{ rid }} source address {{ cidr(n) }}
+set nat source rule {{ rid }} translation address {{ wan.vip }}
 {% endfor %}
+set nat destination rule 10 description "port-forward 8081 → {{ vyos_services.nat.port_forward.target }}:{{ vyos_services.nat.port_forward.target_port }}"
+set nat destination rule 10 destination address {{ wan.vip }}
+set nat destination rule 10 destination port {{ vyos_services.nat.port_forward.listen_port }}
+set nat destination rule 10 translation address {{ vyos_services.nat.port_forward.target }}
+set nat destination rule 10 translation port {{ vyos_services.nat.port_forward.target_port }}
 {% endif %}
 
-### Firewall — BASELINE des 43 règles OPNsense (À MODIFIER pour la nouvelle architecture)
-### Source : inventories/vyos/group_vars/vyos_firewall.yaml (relevé live 2026-12-01)
+### Firewall — baseline des 45 règles OPNsense (À ADAPTER pour la nouvelle architecture)
+{% set iface_alias = {'eth1': 'wan', 'eth0.21': 'lan', 'eth0.40': 'cicd', 'eth0.45': 'monitoring',
+                      'eth0.48': 'utilitaires', 'eth0.16': 'ceph-public', 'eth0.254': 'ha-sync',
+                      'eth0.1009': 'k8s-shared', 'eth0.1300': 'k8s-poc', 'eth0.63': 'peering-63',
+                      'eth0.64': 'peering-64', 'eth0.65': 'eclipse', 'eth0.2206': 'ets'} %}
 set firewall global-options state-policy established action accept
 set firewall global-options state-policy related action accept
 set firewall ipv4 forward filter default-action drop
 set firewall ipv4 input filter default-action drop
 set firewall ipv4 output filter default-action accept
-{% for r in (vyos_firewall_rules + vyos_firewall_anti_lockout) | rejectattr('interface', 'in', vyos_decommissioned_interfaces) %}
+{% for r in (vyos_firewall_rules + vyos_firewall_anti_lockout) %}
+{% set net = iface_alias.get(r.interface, r.interface) %}
+{% set matches = vm_nets | selectattr('name', 'equalto', net) | list %}
+{% if matches %}
 {% set base = ' firewall ipv4 ' ~ r.chain ~ ' filter rule ' ~ r.rule %}
 set{{ base }} action {{ r.action }}
 set{{ base }} description "{{ r.description | replace('"', '') }}"
 {% if r.direction == 'out' %}
-set{{ base }} outbound-interface name {{ r.interface }}
+set{{ base }} outbound-interface name {{ matches[0].pve_iname }}
 {% else %}
-set{{ base }} inbound-interface name {{ r.interface }}
+set{{ base }} inbound-interface name {{ matches[0].pve_iname }}
 {% endif %}
 {% if r.protocol %}
 set{{ base }} protocol {{ r.protocol }}
@@ -149,40 +160,36 @@ set{{ base }} destination address {{ r.destination }}
 {% if r.port %}
 set{{ base }} destination port {{ r.port }}
 {% endif %}
+{% endif %}
 {% endfor %}
 
-### Protocoles de contrôle a autoriser explicitement (sinon split-brain VRRP)
+### Protocoles de contrôle (sinon split-brain VRRP)
 set firewall ipv4 input filter rule 900 description "VRRP (proto 112)"
 set firewall ipv4 input filter rule 900 protocol 112
 set firewall ipv4 input filter rule 900 action accept
 set firewall ipv4 input filter rule 910 description "OSPF (proto 89)"
 set firewall ipv4 input filter rule 910 protocol 89
 set firewall ipv4 input filter rule 910 action accept
-set firewall ipv4 input filter rule 920 description "conntrack-sync UDP 3780"
-set firewall ipv4 input filter rule 920 inbound-interface name eth0.{{ vyos_ha.sync_vlan }}
+set firewall ipv4 input filter rule 920 description "conntrack-sync UDP {{ vyos_ha.conntrack_sync.port }}"
+set firewall ipv4 input filter rule 920 inbound-interface name {{ sync.pve_iname }}
 set firewall ipv4 input filter rule 920 protocol udp
-set firewall ipv4 input filter rule 920 destination port 3780
+set firewall ipv4 input filter rule 920 destination port {{ vyos_ha.conntrack_sync.port }}
 set firewall ipv4 input filter rule 920 action accept
-set firewall ipv4 input filter rule 930 description "DHCP HA TCP 647"
-set firewall ipv4 input filter rule 930 inbound-interface name eth0.{{ vyos_ha.sync_vlan }}
+set firewall ipv4 input filter rule 930 description "DHCP HA TCP {{ vyos_services.dhcp.ha_port }}"
+set firewall ipv4 input filter rule 930 inbound-interface name {{ sync.pve_iname }}
 set firewall ipv4 input filter rule 930 protocol tcp
-set firewall ipv4 input filter rule 930 destination port 647
+set firewall ipv4 input filter rule 930 destination port {{ vyos_services.dhcp.ha_port }}
 set firewall ipv4 input filter rule 930 action accept
 set firewall ipv4 input filter rule 940 description "SSH management depuis LAN"
-set firewall ipv4 input filter rule 940 inbound-interface name eth0.21
+set firewall ipv4 input filter rule 940 inbound-interface name {{ lan.pve_iname }}
 set firewall ipv4 input filter rule 940 protocol tcp
-set firewall ipv4 input filter rule 940 source address 10.0.21.0/24
+set firewall ipv4 input filter rule 940 source address {{ cidr(lan) }}
 set firewall ipv4 input filter rule 940 destination port 22
 set firewall ipv4 input filter rule 940 action accept
 
 ### À AJOUTER avant cutover :
-# - ADAPTER les 43 règles firewall ci-dessus à la nouvelle architecture (baseline présente)
-# - policy route pour le reply-to VLAN 2206 (ETS)
-# - redirection 8081 -> 10.0.21.248:25565 + NAT isakmp
-# - WireGuard (PAS de VLAN) : wg0 address {{ vyos_services.wireguard.server_address }},
-#   port {{ vyos_services.wireguard.listen_port }}, 7 peers {{ vyos_services.wireguard.peer_first }}..{{ vyos_services.wireguard.peer_last }}
-#   -> clés régénérées au déploiement (aucune clé historique migrée), via variable vaultée.
-# - OpenVPN backup (nouvelle CA) : subnet {{ vyos_services.openvpn.subnet }},
-#   server {{ vyos_services.openvpn.server_address }}, port {{ vyos_services.openvpn.listen_port }}.
-# - Ceph public_network {{ vyos_services.ceph.public_network }} sur eth0.16 (MTU 9216 déjà ci-dessus).
-# - OSPF : vérifier que la clé MD5 est bien vaultée (voir guard dans config.yaml).
+# - ADAPTER les règles firewall ci-dessus à la nouvelle architecture
+# - policy route pour le reply-to ETS (VLAN 2206)
+# - NAT isakmp à valider en lab
+# - WireGuard / OpenVPN : clés à régénérer (endpoint = {{ wan.vip }})
+# - Ceph : {{ cidr(vm_nets | selectattr('name', 'equalto', 'ceph-public') | first) }} sur eth5 (MTU 9216)

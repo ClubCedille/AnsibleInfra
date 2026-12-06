@@ -6,6 +6,8 @@ vyos_vrrp_priority: 200
 vyos_syslog_port: 5140
 vyos_hostname: vyos01
 vyos_ospf_router_id: 10.255.255.250
+# MASTER au repos : métrique OSPF externe basse pour 10.0.21.50/32.
+vyos_ospf_export_metric: 20
 
 vm_nets:
   - name: wan

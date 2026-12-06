@@ -6,8 +6,11 @@
 >
 > **Source de vérité des interfaces : `vm_nets` (host_vars)** — `pve_iname` = nom d'interface
 > généré par Proxmox, `vlan` = tag côté bridge PVE (le tag n'est plus visible dans VyOS :
-> fini le trunk `eth0` + sous-interfaces `eth0.<tag>`). `vyos_networks` est **déprécié** :
-> il ne doit plus alimenter aucun playbook.
+> fini le trunk `eth0` + sous-interfaces `eth0.<tag>`). `vyos_networks` a été **supprimé**
+> des group_vars : plus aucune interface ni IP d'interface n'est lue depuis les group_vars.
+> Les paramètres de service partagés (HA sans IP, routes, DHCP, NAT, OSPF, VPN) restent
+> dans `group_vars/vyos.yaml` ; les valeurs déjà présentes dans `vm_nets` (sync, VIP WAN,
+> routeurs DHCP, interfaces OSPF) en sont dérivées par `includes/vyos_guards.yaml`.
 
 ---
 
@@ -18,7 +21,7 @@
 | 1 | 11–18 | Trunk : `eth0 mtu 9216`, `eth0 vlan <tag>` par réseau, description + adresse + MTU de `eth0.<tag>` | — | `vyos_interfaces` (description, MTU) + `vyos_l3_interfaces` (IP) — **sans `vifs`** |
 | 2 | 19–23 | Lien de sync HA : `eth0.254` + IP sync `/30` | — | idem (§1) — net `ha-sync` |
 | 3 | 24–27 | WAN : `eth1` MTU 1500, description, IP `/24` | — | idem (§1) — net `wan` |
-| 4 | 29–42 | VRRP : 11 groupes (interface, vrid, VIP, priorité, preempt-delay, `disable`), `sync-group ALL_VIPS` | `vyos_vrrp_enabled` | **`vyos_ha`** (`vrrp.groups` + `sync_groups` + `global_parameters.version`) |
+| 4 | 29–42 | VRRP : 12 groupes (interface, vrid, VIP, priorité, preempt-delay, `disable`), `sync-group ALL_VIPS`, GARP | `vyos_vrrp_enabled` | **`vyos_ha`** (`vrrp.groups` + `sync_groups` + `global_parameters.version/garp`) |
 | 5 | 44–54 | conntrack-sync : failover-mechanism vrrp, interface + peer + port, accept-protocol, purge-timeout, startup-resync | — | **`vyos_config`** — pas de module (`vyos_ha` ne couvre que `high-availability` = VRRP + L4-LB) |
 | 6 | 56–60 | Routes statiques : défaut → `142.137.247.1`, 4 routes événement → `10.0.21.221` | — | `vyos_static_routes` |
 | 7 | 62–83 | OSPF : router-id, `passive-interface default`, area 0 + MD5, par interface : area/passive/network broadcast/md5-key, ancrage statique `10.0.21.50/32` via interface, prefix-list + route-map `OSPF-EXPORT`, `redistribute static`, log-adjacency | `vyos_ospf_enabled` (bloc entier) | `vyos_ospfv2` + `vyos_ospf_interfaces` + `vyos_prefix_lists` + `vyos_route_maps` + `vyos_static_routes` — **à compléter par `vyos_config` pour `set protocols ospf interface <if> area 0`** (absent du module, voir §6.10) |
@@ -55,11 +58,12 @@
 | eclipse | **eth9** | eth0.65 | 10.255.255.234 / .235 | .233 | 10 | 1500 |
 | peering-64 | **eth10** | eth0.64 | 10.255.255.242 / .243 | .241 | 11 | 1500 |
 | peering-63 | **eth11** | eth0.63 | 10.255.255.250 / .251 | .249 | 12 | 1500 |
+| ets | **eth12** | eth0.2206 | 10.194.24.202 / .203 | .201 | 13 | 1500 |
 
 **Sans interface dans `vm_nets`** (donc ni interface, ni VRRP, ni règle) :
-`services` (500), `k8s03` (1003), `k8s10` (1010) — cohérent avec `decommission: true`.
-**ETS (2206)** : 14 règles firewall + TODO policy route le référencent, mais aucune interface
-→ **question ouverte §7.1**.
+`services` (500), `k8s03` (1003), `k8s10` (1010) — retirés du plan (ex-`decommission: true`).
+**ETS (2206)** : 14 règles firewall + TODO policy route → interface `eth12` ajoutée en
+`vm_nets` (§7.1 résolu).
 
 Points de bascule à noter :
 
@@ -88,7 +92,7 @@ la granularité de purge par module.
 | `includes/vyos_guards.yaml` | asserts (OS, hostname, clé OSPF vaultée), maps dérivées (`iface_by_net` via `items2dict(key_name='name', value_name='pve_iname')`, `vrrp_nets`, alias nets/interfaces) | — |
 | `00_hostname.yaml` | hostname + domaine | `vyos_hostname` |
 | `10_interfaces.yaml` | interfaces, descriptions, MTUs, IP des 12 nets | `vyos_interfaces` + `vyos_l3_interfaces` |
-| `20_ha_vrrp.yaml` | 11 groupes VRRP (désactivés en préconfig), sync-group, version 2 ; conntrack-sync | `vyos_ha` + `vyos_config` (conntrack-sync) |
+| `20_ha_vrrp.yaml` | 12 groupes VRRP (désactivés en préconfig), sync-group, version 2, GARP ; conntrack-sync | `vyos_ha` + `vyos_config` (conntrack-sync) |
 | `30_routing.yaml` | route par défaut + 4 routes événement | `vyos_static_routes` |
 | `40_ospf.yaml` | OSPF area 0 + MD5 sur `eth9`/`eth10`/`eth11`, export filtré `10.0.21.50/32` | `vyos_ospfv2` + `vyos_ospf_interfaces` + `vyos_prefix_lists` + `vyos_route_maps` + `vyos_static_routes` (+ `vyos_config` pour `area 0` par interface) |
 | `50_syslog.yaml` | syslog Alloy (port par nœud) | `vyos_logging_global` |
@@ -98,27 +102,45 @@ la granularité de purge par module.
 | `90_vpn.yaml` | WireGuard + OpenVPN (squelette, clés vaultées à générer) | `vyos_config` (pas de module) |
 | `99_checks.yaml` | contrôles après commit | `vyos_command` |
 | `vyos.yaml` | orchestrateur (`import_playbook` dans l'ordre ci-dessus) | — |
+| `vyos_cutover.yaml` | point d'entrée T0 : confirmation + re-push avec garde-fous levés | `import_playbook` + `assert` |
 
 **Mécanique de préconfig / cutover (inchangée) :** les quatre garde-fous
 (`vyos_vrrp_enabled`, `vyos_dhcp_enabled`, `vyos_ospf_enabled`, `vyos_nat_enabled`,
 + `vyos_vpn_enabled` pour le VPN) restent à `false` jusqu'à T0. L'activation au cutover =
-re-pousser les playbooks avec `-e "vyos_vrrp_enabled=true ..."` : avec `vyos_ha`, la ligne
-`disable` du groupe disparaît proprement (contrairement à l'ancien `delete ... disable`
-manuel documenté dans le runbook §4).
+passer par `playbooks/vyos/vyos_cutover.yaml` (`-e vyos_cutover=true`) qui re-pousse les
+playbooks avec les flags à `true` : avec `vyos_ha`, la ligne `disable` du groupe disparaît
+proprement (contrairement à l'ancien `delete ... disable` manuel). Le rollback = re-push de
+`vyos.yaml` sans le flag (runbook §3).
 
 ---
 
-## 4. Variables à nettoyer (suivi de la dépréciation de `vyos_networks`)
+## 4. Variables nettoyées (source de vérité = `vm_nets` en host_vars)
 
 | Variable | Action |
 |----------|--------|
-| `vyos_networks` (group_vars) | **dépréciée** — plus aucun playbook ne doit la lire. À supprimer une fois le brouillon validé. |
-| `vyos_decommissioned_interfaces` | remplacée par « interface absente de `vm_nets` » (filtre automatique dans `80_firewall.yaml`). |
-| `vyos_ospf.interfaces: [eth0.63, eth0.64, eth0.65]` | ✅ **corrigé (2026-12-04)** → `[eth9, eth10, eth11]` (pve_iname de `[eclipse, peering-64, peering-63]`). |
-| `vyos_services.dhcp.ranges` (clés `k8s09`…) | ✅ **renommé (2026-12-04)** → `k8s-shared` ; alias `net_alias`/`net_alias_inv` supprimés des guards. |
-| `vyos_services.nat.nat_vlans` (clés `k8s09`, `k8spoc`) | ✅ **renommé (2026-12-04)** → `k8s-shared`, `k8s-poc` (ordre inchangé → ids NAT 100–150 conservés). |
-| `vyos_ha.sync_ip_01/02` | conservé (les IP de sync ne sont pas mutuellement visibles dans `vm_nets`), mais doit rester aligné sur l'entrée `ha-sync`. |
-| `hosts.ini` : `ansible_user=admin` | contredit par `ansible_user: localadmin` en group_vars (qui prime) ; à harmoniser. |
+| `vyos_networks` (group_vars) | ✅ **supprimé** — plus aucune interface/IP d'interface dans les group_vars. Le validateur d'adressage et le template de référence lisent `vm_nets`. |
+| `vyos_decommissioned_interfaces` | ✅ supprimée — « interface absente de `vm_nets` » (filtre automatique dans `80_firewall.yaml`). |
+| `vyos_ospf.interfaces` | ✅ supprimée — les interfaces OSPF sont dérivées des nets `eclipse`/`peering-64`/`peering-63` (`ospf_ifaces` dans les guards). |
+| `vyos_ha.sync_vlan/sync_subnet/sync_ip_01/02` | ✅ supprimées — dérivées de l'entrée `ha-sync` de chaque host_vars (`sync_iface`, `sync_subnet`, `peer_sync_ip`). |
+| `vyos_remote_links.default_gateway` | ✅ supprimé — `gateway` du net `wan` (`wan_gateway`). |
+| `vyos_services.dhcp.ranges[].router`, `nat.outbound_vip`, `wireguard/openvpn.endpoint_vip` | ✅ supprimés — dérivés des VIP `vm_nets` (`vip_by_net`, `wan_vip`). |
+| `vyos_services.ceph.public_network/vlan/mtu`, `remote_links.ets.vlan/source_net` | ✅ remplacés par une référence `net: ceph-public` / `net: ets` ; subnet/VLAN/MTU viennent de `vm_nets`. |
+| `vyos_services.dhcp.ranges` / `nat.nat_vlans` | ✅ renommés `k8s-shared`/`k8s-poc` (alignés sur `vm_nets`, ids NAT 100–150 conservés). |
+| `hosts.ini` : `ansible_user=admin` | ✅ harmonisé en `localadmin` (comme `group_vars/vyos.yaml`). |
+| `vyos_firewall.yaml` (`interface`, `source`, `destination`) | ⚠️ Baseline historique : les interfaces sont remappées sur `pve_iname` via `vyos_iface_alias` et les sous-réseaux locaux dérivés de `vm_nets`. À réécrire en noms de réseaux lors de l'adaptation firewall (TODO). |
+
+### 4.1. Alternative documentée (PR kumulus #118) — NON appliquée
+
+L'approche de la PR #118 consiste à centraliser les blocs d'adresses dans
+`group_vars/all/subnets.yaml` (`subnets: {mgmt: 10.100.110.0/24, ...}`) puis à dériver les
+IP dans les host_vars avec `ansible.utils.nthhost` (ex. `subnets.wan | nthhost(221)`).
+Elle réduirait la duplication des IP entre les deux host_vars, au prix d'un couplage
+entre le group_vars et la numérotation de chaque réseau (indices à adapter pour les `/29`
+et le repli `.8`/`.9` de `k8s-shared`).
+
+**Décision actuelle :** `vm_nets` (host_vars) reste la source unique, avec des valeurs
+explicites par hôte. Si la factorisation devient souhaitable, prévoir d'ajouter
+`ansible.utils` explicitement dans `collections/requirements.yml` avant d'adopter ce pattern.
 
 ---
 
@@ -137,50 +159,31 @@ manuel documenté dans le runbook §4).
 
 ## 6. Différences doc ↔ mise en place (tâche 3)
 
-1. **Architecture interface** — `02-compatibilite` (L39 : « VLAN 802.1Q sur trunk → `eth0.<tag>` »),
-   `04-runbook` (porte 2 : « branchées sur le même trunk que les OPNsense ») et tout `03`
-   décrivent toujours le modèle trunk + sous-interfaces avec WAN sur `eth1`. **Périmé** :
-   `vm_nets` définit 12 interfaces directes `eth0`–`eth11`, le tagging se fait côté PVE,
-   WAN = `eth0`. Toute la doc 02/03/04 doit être re-lue à la lumière de `vm_nets`.
-2. **VRID** — ⚠️ **conflit direct**. `04-runbook` T0-4 justifie la bascule sans réapprentissage
-   ARP par « VRID = VHID → même MAC virtuel que keepalived ». Les VRID de `vyos_networks`
-   (wan 1, lan 2, cicd 17, monitoring 18, utilitaires 19, ceph 16, k8s09 5, k8spoc 7,
-   eclipse 65, peering 63/64) correspondent à cette logique ; ceux de `vm_nets` sont
-   séquentiels 2–12 et ne correspondent **pas** aux VHID CARP. Si `vm_nets` prime, les MAC
-   virtuelles changent → réapprentissage ARP sur tout le LAN au T0 + GARP indispensables.
-   **À trancher (§7.2).**
-3. **Interfaces OSPF** — `02`/`03`/`04` et `vyos_ospf.interfaces` citent `eth0.63/64/65` →
-   réalité `vm_nets` : `eth9` (eclipse), `eth10` (peering-64), `eth11` (peering-63).
-4. **Blocage 10.5.9.x** — `03` §4 : « Résolution des conflits `10.5.9.4/.5` (reste le seul
-   blocage d'adressage) ». **Périmé** : le repli `.8`/`.9` est actif dans `vm_nets`
-   (porte 6 ✅ dans `04`).
-5. **Hostname** — ni `config.j2` ni la doc ne configurent `set system hostname`, alors que
-   `vyos_hostname` est défini en host_vars et asserté dans `config.yaml`. **Écart** : les
-   VyOS conservent le hostname cloud-init. Corrigé dans le brouillon (`00_hostname.yaml`).
-6. **`01-inventaire` L56** — WireGuard `10.254.0.0/24` : corrigé en `10.251.0.0/24` dans
-   02/03/04, la doc 01 est restée sur l'ancienne valeur.
-7. **Noms de réseaux — résolu (2026-12-04)** — `vyos_services.dhcp.ranges` et `nat_vlans`
-   sont renommés `k8s-shared`/`k8s-poc` (alignés sur `vm_nets`) ; les alias
-   `net_alias`/`net_alias_inv` sont supprimés, les playbooks font un lookup direct.
-8. **`hosts.ini`** — `ansible_user=admin` dans `[vyos:vars]` vs `localadmin` en group_vars
-   (group_vars prime, donc OK en pratique, mais trompeur).
-9. **Porte 15 du runbook** — « VLAN 16 et VLAN 254 créés sur NX-OS **et tous les trunks
-   (PVE, k8s, VyOS)** » : avec des interfaces directes, la VM VyOS n'est plus sur un trunk ;
-   seul PVE fait le tagging (le port PVE du VyOS ne doit pas filtrer ces VLANs).
-10. **Module `vyos_ospf_interfaces` sans option `area`** — la doc (02 §checklist) suppose
-    que le module couvre tout ; en réalité il faut compléter avec `vyos_config`
-    (3 lignes `area 0`).
-11. **`eth0 mtu 9216` parent** — `03` §4ter documente « `eth0` en MTU 9216 + vifs à 1500
-    explicite » ; sans trunk, seule `eth5` est en 9216.
-12. **Firewall baseline** — les 45 règles de `vyos_firewall.yaml` citent les anciens noms
-    (`eth1`, `eth0.21`, `eth0.40`, `eth0.254`, `eth0.1300`, `eth0.2206`, …). Remappage
-    mécanique fait dans `80_firewall.yaml` ; les 14 règles ETS `eth0.2206` n'ont pas de
-    correspondante → **question §7.1**.
-13. **`config.yaml` actuel** — le commentaire « les VIP `.1` ne sont PAS configurées comme
-    adresses d'interface » reste vrai et est repris par les playbooks brouillon (les VIP
-    n'apparaissent que dans `vyos_ha`/VRRP).
-14. **Nombre de groupes VRRP** — « 11 groupes » (03 §4ter, 04 T0-4) : cohérent avec
-    `vm_nets` (12 nets − ha-sync = 11). ✅
+1. **Architecture interface — résolu** — `vm_nets` définit 13 interfaces directes
+   `eth0`–`eth12`, le tagging se fait côté PVE, WAN = `eth0`. `02`/`03`/`04` ont été
+   relues ; le template de référence a été converti à `vm_nets`.
+2. **VRID — tranché (§7.2)** — les VRID séquentiels de `vm_nets` (2–13) priment sur les VHID
+   CARP historiques. Le MAC virtuel change donc : réapprentissage ARP au T0 + GARP
+   configurés (`vyos_ha.garp` → `global-parameters garp master-repeat/refresh`).
+3. **Interfaces OSPF — résolu** — dérivées de `vm_nets` (`ospf_ifaces` = `eth9`, `eth10`,
+   `eth11`) ; plus de liste figée `vyos_ospf.interfaces`.
+4. **Blocage 10.5.9.x — résolu** — repli `.8`/`.9` actif dans `vm_nets` (porte 6 ✅ en `04`).
+5. **Hostname — résolu** — `00_hostname.yaml` pousse `vyos_hostname` (host_vars).
+6. **`01-inventaire` WireGuard — corrigé** — `10.251.0.0/24` dans 01/02/03/04.
+7. **Noms de réseaux — résolu** — `dhcp.ranges`/`nat_vlans` alignés sur `k8s-shared`/`k8s-poc`.
+8. **`hosts.ini` — résolu** — `localadmin` aligné sur `group_vars/vyos.yaml`.
+9. **Porte 15 du runbook — résolu** — plus de trunk côté VyOS : seul PVE tague les VLANs.
+10. **Module `vyos_ospf_interfaces` sans option `area`** — complément `vyos_config`
+    (3 lignes `area 0`) conservé dans `40_ospf.yaml`.
+11. **`eth0 mtu 9216` parent — résolu** — plus de trunk ; seule `eth5` (Ceph) est en 9216.
+12. **Firewall baseline** — les 45 règles `vyos_firewall.yaml` citent les anciens noms ;
+    remappage mécanique vers `pve_iname` via `vyos_iface_alias` dans `80_firewall.yaml`.
+    Les règles ETS `eth0.2206` redeviennent live via `ets` (§7.1). Réécriture complète
+    des `source`/`destination` en noms de réseaux : TODO d'adaptation firewall.
+13. **`config.yaml` / `config.j2`** — conservés comme référence de parité uniquement ;
+    convertis à `vm_nets` (plus de lecture de `vyos_networks`) et non utilisés par
+    l'orchestrateur `vyos.yaml`.
+14. **Nombre de groupes VRRP — 12** (13 nets − `ha-sync`), dont ETS. ✅
 
 ---
 
@@ -192,9 +195,12 @@ manuel documenté dans le runbook §4).
     apprentissage ARP, pas de réapprentissage). Les 14 règles `eth0.2206` redeviennent
     live via l'alias `vyos_iface_alias`. **À faire côté PVE** : trunk VLAN 2206 +
     port de la VM (voir porte 15 du runbook).
-2. **VRID / MAC virtuelles** — `vm_nets` (2–12) ou les VRID « = VHID CARP » de
-   `vyos_networks` ? Si `vm_nets` prime, prévoir le réapprentissage ARP au T0 et valider
-   les GARP (`garp master-repeat/refresh` via `vyos_ha global_parameters`).
+2. **VRID / MAC virtuelles — tranché (2026-12-06)** — on garde les VRID séquentiels
+   `vm_nets` (2–13) : `vm_nets` est la source de vérité, et l'ETS est un nouveau réseau
+   sans VHID CARP historique. On accepte le réapprentissage ARP au T0 ; les GARP sont
+   configurés via `vyos_ha` (`global_parameters.garp` : master_repeat 10, master_refresh
+   300, master_refresh_repeat 3) et **doivent être validés en lab** (porte go/no-go 11).
+   Le rollback reste simple : OPNsense éteints puis rallumés, leurs CARP reprennent les `.1`.
 3. **Règles firewall `vtun0`/`wg0` — tranché (2026-12-04)** — les 6 règles VPN sont
     différées par la variable `vyos_firewall_skip_vpn_rules` (group_vars, défaut `false`) :
     passer `-e vyos_firewall_skip_vpn_rules=true` tant que `90_vpn` n'a pas tourné ;
@@ -204,10 +210,13 @@ manuel documenté dans le runbook §4).
 
  ## 8. Enseignements de la validation (smoke test, ansible-core 2.21.4)
 
-Le rendu Jinja de tous les brouillons a été validé par un playbook local
+Le rendu Jinja des brouillons a été validé par un playbook local
 (localhost, vraies données d'inventaire vault dummifié, asserts de valeur) sur les
-deux nœuds : **100 % vert** (39 tâches, 0 échec). Comptes de référence validés
-(avec l'interface `ets` en `vm_nets` et les règles VPN émises) :
+deux nœuds : **100 % vert** (39 tâches, 0 échec). ⚠️ Ce test était **hors repo**
+(`/tmp/opencode/vyos_smoke.yaml`) et **antérieur** aux corrections de la revue #128
+(`domain-name`, liste `ctsync_accept`, garde-fous, dérivation `vm_nets`) : il doit être
+rejoué et sauvegardé dans le repo avant la porte go/no-go. Comptes de référence
+attendus après correction (avec `ets` en `vm_nets` et les règles VPN émises) :
 13 interfaces, 12 groupes VRRP (`disable: true`), 28 lignes DHCP + 8 lignes
 static-mappings, 6 règles NAT (ids 100–150), 45 règles firewall → **42 live**
 (6 input / 31 forward / 5 output ; mortes : `eth0.1003` + `eth0.500` +

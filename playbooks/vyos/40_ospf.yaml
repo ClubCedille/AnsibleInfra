@@ -1,6 +1,6 @@
 ---
 # Brouillon — OSPF area 0 + MD5 sur les liens de peering (remplace le §7 de config.j2).
-# vyos_ospf.interfaces = [eth9, eth10, eth11] (pve_iname de eclipse, peering-64,
+# ospf_ifaces = [eth9, eth10, eth11] (pve_iname de eclipse, peering-64,
 # peering-63 — source : vm_nets). MAJ 2026-12-04.
 # ⚠️ `set protocols ospf interface <if> area 0` n'est pas couvert par vyos_ospf_interfaces
 #    (pas d'option `area`) → complément vyos_config.
@@ -32,12 +32,12 @@
         - name: OSPF — area 0 sur chaque interface peering (vyos_config, option absente du module)
           vyos.vyos.vyos_config:
             lines: >-
-              {{ vyos_ospf.interfaces
+              {{ ospf_ifaces
                  | map('regex_replace', '^', 'set protocols ospf interface ')
                  | map('regex_replace', '$', ' area ' ~ vyos_ospf.area) | list }}
             save: true
 
-        - name: "OSPF — config des interfaces peering : build"
+        - name: "OSPF — config des interfaces peering : build (clé MD5 masquée)"
           ansible.builtin.set_fact:
             ospf_ifcfg: >-
               {{ ospf_ifcfg | default([]) + [
@@ -47,9 +47,10 @@
                            'network': vyos_ospf.network_type,
                            'passive': false,
                            'authentication': { 'md5_key': { 'key_id': 1, 'key': vyos_ospf.authentication.key_vaulted } } } ] } ] }}
-          loop: "{{ vyos_ospf.interfaces }}"
+          loop: "{{ ospf_ifaces }}"
           loop_control:
             label: "{{ item }}"
+          no_log: true
 
         - name: "OSPF — interfaces peering : network, passive, MD5 (vyos_ospf_interfaces)"
           vyos.vyos.vyos_ospf_interfaces:
@@ -85,6 +86,10 @@
                 entries:
                   - sequence: 10
                     action: permit
+                    # Métrique externe plus haute sur le BACKUP : évite l'ECMP
+                    # vers le nœud passif (commentaire revue PR #128, point OSPF).
+                    set:
+                      metric: "{{ vyos_ospf_export_metric | int }}"
                     match:
                       ip:
                         address:

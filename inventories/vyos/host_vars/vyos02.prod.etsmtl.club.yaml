@@ -7,6 +7,8 @@ vyos_vrrp_priority: 100
 vyos_syslog_port: 5141
 vyos_hostname: vyos02
 vyos_ospf_router_id: 10.255.255.251
+# BACKUP au repos : métrique OSPF externe haute (pas d'ECMP vers le passif).
+vyos_ospf_export_metric: 200
 
 vm_nets:
   - name: wan

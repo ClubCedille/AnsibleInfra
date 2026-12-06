@@ -11,8 +11,8 @@
 | Fichier | Rôle |
 |---|---|
 | `inventories/vyos/hosts.ini` | Inventaire des deux VyOS (connexion `network_cli`, jumpbox) |
-| `inventories/vyos/host_vars/vyos0{1,2}.yaml` | Priorité VRRP (200/100), port syslog (5140/5141), index de nœud |
-| `inventories/vyos/group_vars/vyos.yaml` | **Source de vérité unique** : VLANs, VIP, VRID, IP transitoires, sync HA, routes, DHCP, services |
+| `inventories/vyos/host_vars/vyos0{1,2}.yaml` | **Source de vérité des interfaces/IP** : `vm_nets` (pve_iname, VLAN, MAC, IP, VIP, netmask, VRID) + priorité VRRP (200/100), port syslog (5140/5141), router-id/métrique OSPF |
+| `inventories/vyos/group_vars/vyos.yaml` | Paramètres de service partagés (sync HA sans IP, routes, DHCP, NAT, OSPF, VPN). **Aucune interface/IP d'interface** |
 | `scripts/validate_vyos_addressing.py` | Validation croisée des IP candidates (inventaire + ARP + NetBox optionnel) |
 | `playbooks/vyos/config.yaml` | Playbook de préconfiguration (`vyos.vyos.vyos_config`) |
 | `playbooks/vyos/templates/config.j2` | Génération des lignes `set` (interfaces, VRRP, conntrack-sync, routes, syslog, DHCP, NAT) |
@@ -53,7 +53,7 @@ tables ARP live des deux OPNsense, et — en option — NetBox.
 | services (500) | `.4`, `.5` | libres | absents | ✅ **LIBRES** |
 | ceph-public (16) | `.4`, `.5` | libres | absents | ✅ **LIBRES** |
 | k8s03 (1003) | `.132`, `.133` | libres | absents | ✅ **LIBRES** |
-| k8s09 (1009) | `.4`, `.5` | **occupés** | `.5` visible | ❌ **CONFLIT** |
+| k8s-shared (1009) | `.8`, `.9` (repli) | libres | absents | ✅ **LIBRES** |
 | k8s10 (1010) | `.4`, `.5` | libres | absents | ✅ **LIBRES** |
 | k8spoc (1300) | `.4`, `.5` | libres | absents | ✅ **LIBRES** |
 | eclipse (65) | `.234`, `.235` | libres | absents | ✅ **LIBRES** (nouveau `/29`) |
@@ -63,13 +63,10 @@ tables ARP live des deux OPNsense, et — en option — NetBox.
 
 ### Détail des deux anomalies
 
-1. **`10.5.9.4` / `10.5.9.5` (k8s09)** : `10.5.9.4` = `k8s-shared-worker-5`,
-   `10.5.9.5` = `k8s-shared-controlplane-3` **et réservation DHCP statique « etcd peer -
-   pinned, do not remove (incident 2026-09-12) »**. Décision enregistrée : on part sur
-   `.4`/`.5` et on déplace les VMs conflictuelles **avant** le cutover ; la réservation etcd
-   doit être mise à jour en même temps (MAC `bc:24:11:3e:5d:71`).
-   **Repli si le déplacement est impossible : `10.5.9.8` / `10.5.9.9`** (déjà prévu dans
-   `vyos.yaml` comme `fallback_ip_*`).
+1. ~~**`10.5.9.4` / `10.5.9.5` (k8s09)**~~ **RÉSOLU** : ces IP appartenaient à
+   `k8s-shared-worker-5` et à une réservation DHCP « etcd peer - pinned ». Le **repli
+   `.8`/`.9` est activé** dans `vm_nets` (host_vars) et les VMs conservent leurs IP ;
+   le script de validation ne lit plus les anciens `fallback_ip_*` du group_vars.
 2. ~~VLAN 65 (Eclipse, `/30`)~~ **RÉSOLU** : le lien est renuméroté en
    **`10.255.255.232/29`** (CARP `.233`, VyOS `.234`/`.235`, côté peer `.236`–`.238`, peering
    vers `.238`). Il rejoint les VLANs 63 (`.248/29`) et 64 (`.240/29`) dans le plan VLSM
@@ -102,10 +99,11 @@ tables ARP live des deux OPNsense, et — en option — NetBox.
    - **b)** s'assurer que les announcements CARP et VRRP ne se télescopent pas (VRID = VHID →
      même MAC virtuel, mais deux protocoles différents émettent). **Recommandation : (a)**
      — préconfiguration sans VRRP, activation au cutover.
-3. Au moment T : éteindre les deux OPNsense, puis activer les groupes VRRP (ou laisser faire
-   l'élection). Le MAC virtuel `00:00:5e:00:01:<vrid>` étant identique au MAC CARP, les voisins
-   n'ont pas à réapprendre l'ARP. Les paramètres `garp master-repeat/refresh` peuvent être
-   ajoutés pour forcer le rafraîchissement.
+3. Au moment T : éteindre les deux OPNsense, puis activer les groupes VRRP via
+   `playbooks/vyos/vyos_cutover.yaml`. ⚠️ Les VRID de `vm_nets` sont séquentiels (2–13) et
+   **ne reprennent pas les VHID CARP** : le MAC virtuel change, un réapprentissage ARP est
+   attendu. Des GARP sont configurés (`vyos_ha.garp` → `vyos_ha global-parameters garp ...`)
+   et doivent être validés en lab (décision doc 05 §7.2).
 4. `conntrack-sync` (VLAN 254) + `Kea HA active-passive` assurent la continuité des sessions
    et des baux.
 
@@ -113,12 +111,17 @@ tables ARP live des deux OPNsense, et — en option — NetBox.
 
 ## 4. État d'avancement du playbook
 
-✅ Implémenté dans le template : interfaces VLAN + IP transitoires (dont Ceph VLAN 16 en
-MTU 9216), sync VLAN 254, VRRP (**11 groupes** : 7 hérités + Ceph + 3 peering ; 1003/1010/500
-décommissionnés),
+✅ Implémenté dans les brouillons `playbooks/vyos/` (et dans le template de référence) :
+interfaces directes + IP transitoires issues de `vm_nets` (dont Ceph en MTU 9216), sync Ha en
+eth6, VRRP (**12 groupes** : wan, lan, cicd, monitoring, utilitaires, ceph, k8s-shared,
+k8s-poc, 3 peering et ETS ; 1003/1010/500 décommissionnés),
 conntrack-sync, routes (default + event), syslog, DHCP Kea `active-passive` avec 4 static
-mappings, NAT sortant, **OSPF area 0 + MD5** sur `eth0.63/64/65` avec redistribution filtrée
-(`10.0.21.50/32` uniquement).
+mappings, NAT sortant, **OSPF area 0 + MD5** sur `eth9`/`eth10`/`eth11` avec redistribution
+filtrée (`10.0.21.50/32` uniquement, métrique 20 sur vyos01 / 200 sur vyos02).
+
+> Périmètre #129 : sur le VLAN 16, le L2 plat et le MTU jumbo existent **avant** le big-bang ;
+> le cutover n'ajoute que `.1`/`.4`/`.5`. Le lien routé et le MSS clamping sont repoussés
+> en fin de migration Ceph (voir `docs/ceph-vlan16-migration.md`).
 
 ✅ Guard `ansible.builtin.assert` dans le playbook : refuse une clé OSPF MD5 non vaultée
 (`__TO_BE_VAULTED__`). À générer avec :
@@ -137,8 +140,8 @@ et remplacer `vyos_ospf.authentication.key_vaulted` dans `group_vars/vyos.yaml`.
 - [ ] WireGuard : `wg0` sans VLAN, `10.251.0.0/24`, 7 peers `.2`–`.8` — **clés à régénérer**
       (aucune clé historique migrée) via variable vaultée.
 - [ ] OpenVPN backup : `10.251.1.0/24`, nouvelle CA, serveur `.1`, port 1194.
-- [ ] Tâche d'activation/désactivation VRRP au cutover (recommandation : groupes `disable` avant T0).
-- [ ] Résolution des conflits `10.5.9.4/.5` (reste le seul blocage d'adressage).
+- [x] Tâche d'activation dédiée : `playbooks/vyos/vyos_cutover.yaml` (confirmation + `-e vyos_cutover=true`).
+- [x] Résolution des conflits `10.5.9.4/.5` : repli `.8`/`.9` actif dans `vm_nets`.
 
 **Hors-spec, documenté pour une itération ultérieure :** migration du NAS `10.0.21.50`
 vers un nouveau sous-réseau et définition des patterns d'accès S3 aux données. Les seules
@@ -148,23 +151,28 @@ routes annoncées en OSPF restent `10.0.21.50/32` pour l'instant.
 
 ## 4ter. Garde-fous de préconfig (revue PR #128)
 
-Quatre variables globales, toutes **`false` par défaut**, empêchent tout service actif avant le
-cutover T0 : `vyos_vrrp_enabled`, `vyos_dhcp_enabled`, `vyos_ospf_enabled`, `vyos_nat_enabled`.
-Le template émet `set high-availability vrrp group <name> disable` et n'émet **aucune** ligne
-DHCP/OSPF/NAT tant que ces variables sont à `false`. La tâche d'activation dédiée (TODO du
-playbook) devra faire `delete ... disable` puis repousser avec les variables à `true`.
+Cinq variables globales, toutes **`false` par défaut**, empêchent tout service actif avant le
+cutover T0 : `vyos_vrrp_enabled`, `vyos_dhcp_enabled`, `vyos_ospf_enabled`, `vyos_nat_enabled`,
+`vyos_vpn_enabled`. Le module `vyos_ha` émet `'disable': true` sur les groupes VRRP et les
+playbooks DHCP/OSPF/NAT/VPN sont enveloppés dans un `when`. Le point d'entrée dédié
+`playbooks/vyos/vyos_cutover.yaml` (confirmation + `-e vyos_cutover=true`) re-pousse
+`vyos.yaml` avec les flags à `true` : `vyos_ha` retire alors proprement le `disable`, plus de
+`delete ... disable` manuel.
 
-Autres corrections appliquées : router-id OSPF unique par nœud (`vyos_ospf_router_id` dans
-host_vars), ancrage `10.0.21.50/32` par `interface eth0.21`, `network broadcast`, clé MD5 en
-`no_log: true` / `diff: false`, `eth0` en MTU 9216 + vifs à 1500 explicite, 11 groupes VRRP,
-description WAN corrigée, DHCP avec `name-server` `10.0.48.11/.12`, `domain-name etsmtl.club`,
-`default-router` partout, `subnet_id` explicite et pool k8s09 démarrant en `.11`, NAT pour
-`21,40,45,48,1009,1300`, et règles firewall d'autorisation VRRP/OSPF/conntrack/DHCP HA/SSH.
+Autres corrections appliquées : router-id OSPF unique par nœud (`vyos_ospf_router_id` en
+host_vars) et métrique externe 20/200 (`vyos_ospf_export_metric`), ancrage `10.0.21.50/32`
+par `interface eth1` (`lan.pve_iname`), `network broadcast`, clé MD5 en `no_log: true` / `diff: false`
+(y compris sur les `set_fact` qui la contiennent), MTU 9216 sur la seule interface Ceph
+(`eth5`, plus de trunk parent), **12 groupes VRRP** avec GARP configurés, description WAN
+corrigée, DHCP avec `name-server` `10.0.48.11/.12`, `domain-name etsmtl.club`,
+`default-router` dérivé des VIP `vm_nets`, `subnet_id` explicite et pool k8s-shared démarrant
+en `.11`, NAT pour `lan/cicd/monitoring/utilitaires/k8s-shared/k8s-poc`, et règles firewall
+d'autorisation VRRP/OSPF/conntrack/DHCP HA/SSH.
 
 ✅ **Correction (2026-12-03) :** `1009` (k8s09) **reste en production** et garde son NAT.
 Les VLANs **1003 (k8s03), 1010 (k8s10) et 500 (services)** sortent de production : marqués
-`decommission: true` dans `vyos.yaml`, ils n'ont plus ni interface, ni VRRP, ni DHCP, ni
-règles firewall. Le nombre de groupes VRRP passe de **14 à 11**.
+plus aucune entrée dans `vm_nets`, ils n'ont plus ni interface, ni VRRP, ni DHCP, ni
+règles firewall. Le nombre de groupes VRRP passe de **14 à 12** (11 + ETS ajoutée le 2026-12-04).
 
 ## 4bis. Clés et firewall — réponses aux questions ouvertes
 
@@ -227,6 +235,10 @@ python3 scripts/validate_vyos_addressing.py --arp-file /tmp/opencode/inventory
 # Préconfiguration (dry-run Ansible)
 ansible-playbook -i inventories/vyos/hosts.ini playbooks/vyos/config.yaml --check
 
-# Application
-ansible-playbook -i inventories/vyos/hosts.ini playbooks/vyos/config.yaml
+# Application (préconfig — VRRP/services désactivés)
+ansible-playbook -i inventories/vyos/hosts.ini playbooks/vyos/vyos.yaml
+
+# Cutover T0 (confirmation + garde-fous levés)
+ansible-playbook -i inventories/vyos/hosts.ini playbooks/vyos/vyos_cutover.yaml \
+  -e vyos_cutover=true
 ```

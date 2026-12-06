@@ -35,6 +35,7 @@
         vyos_lines: >-
           {{ lookup('template', 'templates/config.j2').splitlines()
              | select('match', '^set ') | list }}
+      no_log: true # la clé OSPF MD5 est rendue en clair dans les lignes
 
     - name: Afficher un extrait de ce qui sera poussé (dry-run humain)
       ansible.builtin.debug:

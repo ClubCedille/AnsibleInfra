@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Validate the two transitory router IPs of every subnet before the VyOS cutover.
+"""Validate the transitory router IPs of every VyOS network before cutover.
 
 Sources cross-checked (all read-only):
-  * inventories/vyos/group_vars/vyos.yaml  (source of truth)
-  * inventories/*/hosts.ini                (static inventory)
+  * inventories/vyos/host_vars/vyos0{1,2}...yaml  (vm_nets = single source of truth)
+  * inventories/*/hosts.ini                (static inventory, vyos excluded)
   * optional ARP dump JSON from a live router (--arp-file)
   * optional NetBox API (--netbox with --vault-password-file)
 
@@ -20,7 +20,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "inventories/vyos/group_vars/vyos.yaml"
+HOST_VARS = ROOT / "inventories/vyos/host_vars"
+HOST_FILES = ("vyos01.prod.etsmtl.club.yaml", "vyos02.prod.etsmtl.club.yaml")
 
 
 def load_yaml(path):
@@ -29,6 +30,28 @@ def load_yaml(path):
     except ImportError:
         sys.exit("PyYAML is required (pip install pyyaml)")
     return yaml.safe_load(path.read_text())
+
+
+def load_vm_nets():
+    """vm_nets of both nodes, keyed by network name (single source of truth)."""
+    per_host = {}
+    for filename in HOST_FILES:
+        path = HOST_VARS / filename
+        if not path.exists():
+            sys.exit(f"Missing host_vars file: {path}")
+        data = load_yaml(path)
+        per_host[filename[:6]] = {net["name"]: net for net in data.get("vm_nets", [])}
+    node1, node2 = per_host["vyos01"], per_host["vyos02"]
+    if set(node1) != set(node2):
+        sys.exit(
+            "vm_nets diverge between vyos01 and vyos02: "
+            f"{sorted(set(node1) ^ set(node2))}"
+        )
+    return node1, node2
+
+
+def network_of(net):
+    return str(ipaddress.ip_network(f"{net['ip']}/{net['netmask']}", strict=False))
 
 
 def load_inventory_ips():
@@ -89,7 +112,7 @@ def main():
                     help="report only, always exit 0")
     args = ap.parse_args()
 
-    data = load_yaml(DATA)
+    node1, node2 = load_vm_nets()
     inv_ips = load_inventory_ips()
     arp_ips = load_arp(args.arp_file)
     nb = None
@@ -100,16 +123,28 @@ def main():
         else:
             nb = (url, token)
 
-    print(f"{'NETWORK':<12} {'CANDIDATE':<18} {'IN INVENTORY':<13} {'IN ARP':<8} {'NETBOX':<8} STATUS")
-    print("-" * 78)
+    print(f"{'NETWORK':<13} {'NODE':<8} {'CANDIDATE':<18} {'IN INVENTORY':<13} "
+          f"{'IN ARP':<8} {'NETBOX':<8} STATUS")
+    print("-" * 90)
     conflicts = []
-    for net in data["vyos_networks"]:
-        for key in ("router_ip_01", "router_ip_02"):
-            ip = net.get(key)
-            if not ip:
-                print(f"{net['name']:<12} {'(none)':<18} {'-':<13} {'-':<8} {'-':<8} NO ROOM (voir doc phase 3)")
-                conflicts.append((net["name"], ip, "no room"))
-                continue
+    seen_vrids = {}
+    for name, n1 in node1.items():
+        n2 = node2[name]
+        # Incohérences entre les deux host_vars = blocage.
+        for key in ("netmask", "vlan", "vip", "vrid"):
+            if n1.get(key) != n2.get(key):
+                print(f"{name:<13} {'--':<8} {key + ' diverges':<18} {'-':<13} "
+                      f"{'-':<8} {'-':<8} CONFLICT")
+                conflicts.append((name, key, "host_vars diverge"))
+        vrid = n1.get("vrid")
+        if vrid is not None:
+            if vrid in seen_vrids:
+                print(f"{name:<13} {'--':<8} {'VRID ' + str(vrid):<18} {'-':<13} "
+                      f"{'-':<8} {'-':<8} CONFLICT")
+                conflicts.append((name, vrid, "duplicate VRID"))
+            seen_vrids[vrid] = name
+        for node_label, net in (("vyos01", n1), ("vyos02", n2)):
+            ip = net["ip"]
             in_inv = ip in inv_ips
             in_arp = ip in arp_ips
             in_nb = "-"
@@ -121,15 +156,11 @@ def main():
             bad = in_inv or in_arp or (isinstance(in_nb, int) and in_nb > 0)
             status = "CONFLICT" if bad else "FREE"
             if bad:
-                conflicts.append((net["name"], ip, status))
-            print(f"{net['name']:<12} {ip:<18} {str(in_inv):<13} {str(in_arp):<8} {str(in_nb):<8} {status}")
-
-    # Fallbacks proposed for conflicting networks
-    print("\nFallbacks proposés :")
-    for net in data["vyos_networks"]:
-        if net.get("conflicts"):
-            print(f"  {net['name']}: {net['router_ip_01']}/{net['router_ip_02']} -> "
-                  f"{net.get('fallback_ip_01')}/{net.get('fallback_ip_02')}")
+                conflicts.append((name, ip, status))
+            print(f"{name:<13} {node_label:<8} {ip:<18} {str(in_inv):<13} "
+                  f"{str(in_arp):<8} {str(in_nb):<8} {status}")
+        print(f"{'(subnet)':<13} {'--':<8} {network_of(n1):<18} {'-':<13} "
+              f"{'-':<8} {'-':<8} {'/'.join(str(n1.get(k)) for k in ('vlan', 'netmask'))}")
 
     print(f"\nTotal conflits : {len(conflicts)}")
     return 0 if (args.allow_conflicts or not conflicts) else 1

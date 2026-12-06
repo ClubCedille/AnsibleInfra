@@ -12,9 +12,6 @@
   connection: network_cli
   gather_facts: false
 
-  vars:
-    peer_node: "{{ 3 - vyos_node_index }}"
-
   tasks:
     - block:
         - import_tasks: includes/vyos_guards.yaml
@@ -26,7 +23,7 @@
               serveur {{ vyos_services.wireguard.server_address }},
               port {{ vyos_services.wireguard.listen_port }},
               7 peers {{ vyos_services.wireguard.peer_first }}..{{ vyos_services.wireguard.peer_last }},
-              endpoint {{ vyos_services.wireguard.endpoint_vip }}.
+              endpoint {{ wan_vip }} (VIP du net wan dans vm_nets).
               Lignes set à générer à partir de vyos_wg_private_key / vyos_wg_peers (vault).
               cf. docs/vyos-migration/03-iac-et-adressage.md §4bis.
 
@@ -36,7 +33,7 @@
               TODO OpenVPN (backup) — {{ vyos_services.openvpn.subnet }},
               serveur {{ vyos_services.openvpn.server_address }},
               port {{ vyos_services.openvpn.listen_port }},
-              endpoint {{ vyos_services.openvpn.endpoint_vip }}, nouvelle CA (easy-rsa).
+              endpoint {{ wan_vip }}, nouvelle CA (easy-rsa).
               cf. docs/vyos-migration/03-iac-et-adressage.md §4bis.
       when: vyos_vpn_enabled | default(false) | bool
 
@@ -53,5 +50,4 @@
     #     save: true
     #
     # TODO — policy route ETS reply-to (VLAN 2206) : PAS de module, vyos_config.
-    #   Bloqué par la question §7.1 de docs/vyos-migration/05-modules-vyos-mapping.md
-    #   (interface 2206 absente de vm_nets).
+    #   Interface présente dans vm_nets (eth12, doc 05 §7.1) : à valider en lab.

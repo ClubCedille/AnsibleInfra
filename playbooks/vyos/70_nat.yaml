@@ -19,13 +19,12 @@
                    { 'id': 100 + (vyos_services.nat.nat_vlans.index(item) * 10),
                      'outbound_interface': { 'name': iface_by_net['wan'] },
                      'source': { 'address': subnet },
-                     'translation': { 'address': vyos_services.nat.outbound_vip } } ] }}
+                     'translation': { 'address': wan_vip } } ] }}
           loop: "{{ vyos_services.nat.nat_vlans }}"
           loop_control:
             label: "{{ item }}"
           vars:
-            n: "{{ vm_nets | selectattr('name', 'equalto', item) | first }}"
-            subnet: "{{ (n.ip ~ '/' ~ (n.netmask | string)) | ipaddr('network') ~ '/' ~ ((n.ip ~ '/' ~ (n.netmask | string)) | ipaddr('prefix')) }}"
+            subnet: "{{ subnet_by_net[item] }}"
 
         - name: NAT — source + port-forward 8081 (vyos_nat)
           vyos.vyos.vyos_nat:
@@ -40,7 +39,7 @@
                       description: "port-forward 8081 → {{ vyos_services.nat.port_forward.target }}:{{ vyos_services.nat.port_forward.target_port }}"
                       protocol: tcp_udp
                       destination:
-                        address: "{{ vyos_services.nat.outbound_vip }}"
+                        address: "{{ wan_vip }}"
                         port: "{{ vyos_services.nat.port_forward.listen_port | string }}"
                       translation:
                         address: "{{ vyos_services.nat.port_forward.target }}"

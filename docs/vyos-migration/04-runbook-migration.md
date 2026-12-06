@@ -12,6 +12,10 @@
 > `05-modules-vyos-mapping.md`). Les passages qui citaient `config.yaml`/`config.j2`
 > sont mis à jour ; les références à l'ancien modèle (interfaces `eth0.63/64/65`)
 > pointent maintenant sur les `pve_iname` réels (`vm_nets` : `eth9/eth10/eth11`).
+>
+> **Frontière de portée avec la PR #129** : le plan Ceph VLAN 16
+> (`docs/ceph-vlan16-migration.md`) gère le L2 plat, le MTU jumbo et le lien routé/MSS ;
+> ce runbook ne transfère que l'appartenance des `.1` des VLAN (big-bang OPNsense → VyOS).
 
 ---
 
@@ -24,7 +28,7 @@
 | 3 | Firewall 45 règles (42 live — 3 décommissionnées) + anti-lockout explicite validé en lab | ⬜ à faire |
 | 4 | `policy route` ETS (reply-to) validé en lab | ⬜ à faire |
 | 5 | DHCP Kea HA `active-passive` + 4 static mappings etcd validés | ⬜ à faire |
-| 6 | Conflits `10.5.9.4/.5` → **repli `.8`/`.9` activé** dans `vyos.yaml`, VMs conservées en place | ✅ résolu |
+| 6 | Conflits `10.5.9.4/.5` → **repli `.8`/`.9` activé** dans `vm_nets` (host_vars), VMs conservées en place | ✅ résolu |
 | 7 | ~~VLAN 65 /30~~ → renuméroté `10.255.255.232/29` ; VLAN 63 `.248/29`, VLAN 64 `.240/29` | ✅ décidé, ⬜ à configurer |
 | 8 | Ceph : VLAN 16 / `10.0.16.0/24` **déjà L2 plat avant cutover** ; le cutover ajoute seulement `.1`/`.4`/`.5`. Contrôle : `ceph -s` + ping jumbo entre PVE (pas de test via VyOS) | ✅ décidé, ⬜ à valider en lab |
 | 9 | WireGuard sans VLAN (`10.251.0.0/24`, 7 peers) + OpenVPN (`10.251.1.0/24`, nouvelle CA) | ✅ décidé, ⬜ clés à générer |
@@ -33,7 +37,7 @@
 | 12 | Backup complet des `config.xml` OPNsense + `config.boot` VyOS archivés hors repo | ⬜ à faire |
 | 13 | NetBox croisé (nécessite le mot de passe Vault) | ⬜ à faire |
 | 14 | Fenêtre de maintenance annoncée + contact ETS pour le lien 2206 | ⬜ à faire |
-| 15 | VLAN 16, 254 **et 2206 (ETS)** créés/autorisés sur NX-OS et tous les trunks (PVE, k8s, VyOS) — **action manuelle PVE** : VLAN 2206 tagué sur vmbr1 + port VM autorisé **avant T0** | ⬜ à faire |
+| 15 | VLAN 16, 254 **et 2206 (ETS)** créés/autorisés sur NX-OS et les trunks PVE/k8s (plus de trunk côté VyOS : interfaces directes, tagging sur PVE) — **action manuelle PVE** : VLAN 2206 tagué sur vmbr1 + port VM autorisé **avant T0** | ⬜ à faire |
 | 16 | Disques des VM VyOS : **sur Ceph accepté** (les nœuds PVE ont un accès direct, pas de routage nécessaire) | ✅ décidé |
 
 **Règle : si une ligne est ❌ ou ⬜, on ne coupe pas.**
@@ -75,13 +79,14 @@
    - `opnsense02` (BACKUP) d'abord, puis `opnsense01` (MASTER).
    - Alternatively : désactiver CARP sur les deux (`ifconfig <if> vhid ...` / passage en demotion),
      puis éteindre. **Recommandé : arrêt complet des deux VM** pour éviter tout conflit ARP.
-4. **Activation VRRP** : repousser `vyos.yaml` avec `-e "vyos_vrrp_enabled=true
-   vyos_dhcp_enabled=true vyos_ospf_enabled=true vyos_nat_enabled=true"` — le module
-   `vyos_ha` retire proprement le `disable` des groupes (plus de delete manuel).
+4. **Activation VRRP** : lancer `playbooks/vyos/vyos_cutover.yaml -e vyos_cutover=true`
+   (confirmation de l'extinction des OPNsense, puis re-push de `vyos.yaml` avec les quatre
+   garde-fous levés) — le module `vyos_ha` retire proprement le `disable` des groupes.
    Vérifier `show vrrp` → MASTER sur `vyos01` pour les **12 groupes**
-   (7 hérités + Ceph + 3 peering + ETS ; 1003/1010/500 décommissionnés). Pas de `rfc3768` :
-   on prend la MAC donnée par keepalived,
-   les GARP sont à valider en lab.
+   (wan, lan, cicd, monitoring, utilitaires, ceph, k8s-shared, k8s-poc, 3 peering, ETS ;
+   1003/1010/500 décommissionnés). Les VRID séquentiels (2–13) ne conservent **pas** le
+   MAC CARP : un réapprentissage ARP est attendu, les GARP configurés (`vyos_ha.garp`)
+   sont à valider en lab (décision doc 05 §7.2).
 5. **Contrôles immédiats** (≤ 2 min) :
    - `ping 10.0.21.1`, `ping 142.137.247.1` depuis un hôte du LAN.
    - `show conntrack-sync status` sur les deux nœuds.
@@ -128,9 +133,9 @@
 # Préconfig (VRRP/services désactivés par défaut — groupes VRRP en `disable`)
 ansible-playbook -i inventories/vyos/ playbooks/vyos/vyos.yaml
 
-# Cutover — activation VRRP + services (vyos_ha retire le `disable`)
-ansible-playbook -i inventories/vyos/ playbooks/vyos/vyos.yaml \
-  -e "vyos_vrrp_enabled=true vyos_dhcp_enabled=true vyos_ospf_enabled=true vyos_nat_enabled=true"
+# Cutover — point d'entrée dédié (confirmation + vyos_ha retire le `disable`)
+ansible-playbook -i inventories/vyos/ playbooks/vyos/vyos_cutover.yaml \
+  -e vyos_cutover=true
 # + -e vyos_firewall_skip_vpn_rules=true tant que 90_vpn n'a pas tourné
 
 # Contrôles
@@ -142,8 +147,8 @@ ansible vyos -i inventories/vyos/ -m vyos.vyos.vyos_command \
 
 ## 5. Ce qui reste à écrire avant exécution
 
-- [x] Tâche « activation/désactivation VRRP » (garde-fou cutover) → flag
-      `vyos_vrrp_enabled` + module `vyos_ha` qui retire le `disable` (§2, T0.4).
+- [x] Tâche « activation/désactivation VRRP » (garde-fou cutover) →
+      `playbooks/vyos/vyos_cutover.yaml` + module `vyos_ha` qui retire le `disable` (§2, T0.4).
 - [x] Sections firewall / NAT / port-forward → brouillons modules
       (`80_firewall.yaml`, `70_nat.yaml`) ; le reste en `vyos_config` :
       policy route ETS, NAT isakmp, conntrack-sync, DHCP Kea, VPN (`90_vpn.yaml`).

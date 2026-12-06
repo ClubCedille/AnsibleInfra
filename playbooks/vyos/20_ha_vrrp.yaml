@@ -8,9 +8,6 @@
   connection: network_cli
   gather_facts: false
 
-  vars:
-    peer_node: "{{ 3 - vyos_node_index }}"
-
   tasks:
     - import_tasks: includes/vyos_guards.yaml
 
@@ -37,6 +34,12 @@
           vrrp:
             global_parameters:
               version: "{{ vyos_ha.vrrp_version | string }}"
+              # VRID séquentiels (2–13) ≠ VHID CARP : forcer le rafraîchissement ARP
+              # au cutover (décision doc 05 §6.2/§7.2).
+              garp:
+                master_repeat: "{{ vyos_ha.garp.master_repeat | int }}"
+                master_refresh: "{{ vyos_ha.garp.master_refresh | int }}"
+                master_refresh_repeat: "{{ vyos_ha.garp.master_refresh_repeat | int }}"
             groups: "{{ vrrp_groups }}"
             sync_groups:
               - name: "{{ vyos_ha.sync_group }}"
@@ -51,12 +54,11 @@
 
     - name: conntrack-sync — push (vyos_config, pas de module)
       vyos.vyos.vyos_config:
-        lines:
-          - "set service conntrack-sync failover-mechanism vrrp sync-group {{ vyos_ha.sync_group }}"
-          - "set service conntrack-sync interface {{ iface_by_net['ha-sync'] }} peer {{ vyos_ha['sync_ip_0' ~ peer_node] }}"
-          - "set service conntrack-sync interface {{ iface_by_net['ha-sync'] }} port {{ vyos_ha.conntrack_sync.port }}"
-          - "{{ ctsync_accept }}"
-          - "set service conntrack-sync purge-timeout {{ vyos_ha.conntrack_sync.purge_timeout }}"
+        lines: "{{ ['set service conntrack-sync failover-mechanism vrrp sync-group ' ~ vyos_ha.sync_group,
+                    'set service conntrack-sync interface ' ~ sync_iface ~ ' peer ' ~ peer_sync_ip,
+                    'set service conntrack-sync interface ' ~ sync_iface ~ ' port ' ~ (vyos_ha.conntrack_sync.port | string)]
+                   + ctsync_accept
+                   + ['set service conntrack-sync purge-timeout ' ~ (vyos_ha.conntrack_sync.purge_timeout | string)] }}"
         save: true
 
     - name: conntrack-sync — startup-resync
