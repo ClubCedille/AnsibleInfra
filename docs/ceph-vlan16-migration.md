@@ -66,7 +66,7 @@ Le vrai facteur limitant reste la redondance des données (réplicas/EC), pas le
 | MTU 9216 (VLAN16) → 1500 (VLAN21/OPNsense) : risque de blackhole TCP DF pendant le dual-homing | **Évité** : tous les participants ont une patte L2 sur le VLAN16, aucun flux Ceph n'est routé via VyOS pendant la migration. Le routage/MSS est en phase 5. |
 | `inventories/vyos/group_vars/vyos.yaml` + `templates/config.j2` déclarent le VLAN16 gateway | **Garde-fou** : `vyos_vrrp_enabled: false` en préconfig ; `.1`/`.4`/`.5` inactifs jusqu'au big-bang VyOS. |
 | Aucun template Ansible de `ceph.conf` ni de gestion des MON dans le repo | **Décision** : opérations MON/status manuelles sur PVE via `pvesh`/`pveceph`, documentées dans le runbook (§7) — pas d'Ansible non idempotent. |
-| Croisement ARP/NetBox des plages `.11–.60` | NetBox nécessite le mot de passe Vault absent de la machine de préparation ; script d'extension fourni, à relancer avant exécution. |
+| Croisement ARP/NetBox des plages `.11–.18` et `.20–.36` | NetBox nécessite le mot de passe Vault absent de la machine de préparation ; script d'extension fourni, à relancer avant exécution. |
 | Noms exacts des configmaps Rook (`rook-ceph-mon-endpoints`) et namespaces des 2 clusters | À confirmer sur place avant la PR « clients » (§7 étape 3). |
 | « Retirer le rôle Ceph de vmbr0 » (§9) | À préciser : `vmbr0` est le bridge management ; l'action réelle est de retirer le CIDR `10.0.21.x` de `public_network`, pas un rôle sur `vmbr0`. |
 
@@ -78,11 +78,13 @@ Le vrai facteur limitant reste la redondance des données (réplicas/EC), pas le
 | `.4` / `.5` | VyOS physiques futurs — **non activés** pendant la migration |
 | `.10` | **nas01 — 9ᵉ MON** (store sur SSD, même version Ceph) |
 | `.11`–`.18` | **PVE01–08** — nouveaux MON `pveXXv16` (les anciens MON `pveXX` restent en `10.0.21.5X` pendant la transition) |
-| `.20`–`.33` | k8s-shared (14 nœuds, `gpu-worker-0` inclus) |
-| `.34`–`.46` | k8s-poc (13) |
-| `.47`–`.50` | k8s-cedille-sandbox (4) |
-| `.51`–`.60` | k8s-cedille-production-v2 (10, à provisionner) |
-| `.61+` | marge |
+| `.20`–`.28` | k8s-shared workers (8) + `gpu-worker-0` |
+| `.29`–`.36` | k8s-poc workers (8) |
+| `.37+` | marge |
+
+> **Périmètre (revue #132) :** les control planes ne sont pas dans le plan (pas d'accès
+> direct aux MON requis pour la bascule Rook external) ; `k8s-cedille-sandbox` et
+> `k8s-cedille-production-v2` sont à décommissionner, exclus.
 
 > **Note MON :** l'ancien MON `pveXX` reste annoncé en `10.0.21.5X` pendant la transition et
 > le nouveau `pveXXv16` en `10.0.16.1X`. Les deux sont sur le même hôte physique mais sur des
@@ -90,12 +92,14 @@ Le vrai facteur limitant reste la redondance des données (réplicas/EC), pas le
 
 ## 4. Phase 0 — Validation (lecture seule)
 
-1. Croiser les plages `.11–.18`, `.20–.60` avec **ARP live + NetBox** (étendre
+1. Croiser les plages `.11–.18`, `.20–.36` avec **ARP live + NetBox** (étendre
    `scripts/validate_vyos_addressing.py` ou script dédié).
 2. Vérifier sur le switch NX-OS : VLAN 16 présent, `mtu 9216`, `switchport trunk allowed vlan
    add 16` sur tous les ports trunk vers PVE et vers les hôtes k8s.
-3. `k8s-shared-gpu-worker-0` n'est pas une VM de ce cluster Proxmox → son IP statique sera
-   poussée via Omni/`talosctl`, pas via Proxmox.
+3. `k8s-shared-gpu-worker-0` est une VM sur **pve01** (`host_vars/k8s-shared-gpu-worker-0.yaml`)
+   → le trunk/vlan 16 côté hôte est couvert par `update-vlans` ; il faut ajouter une 3ᵉ vif
+   `tag=16, mtu=9216` sur la VM, et son IP `.28` est poussée via ConfigPatch Omni
+   (`playbooks/ceph/README.md`), pas via Proxmox.
 
 ## 5. Phase 1 — Fondations L2 sur les PVE
 

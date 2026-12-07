@@ -1,0 +1,29 @@
+---
+# Adressage Ceph public_network (VLAN 16, 10.0.16.0/24) — voir docs/ceph-vlan16-migration.md §3.
+# Source de vérité pour les ConfigPatches Omni (IP statiques, DHCP desactive).
+# 10.0.16.1 (VRRP), .4/.5 (VyOS), .10 (nas01), .11-.18 (PVE) sont reserves ailleurs.
+#
+# Perimetre (revue #132) :
+# - Workers uniquement : les control planes k8s-shared/k8s-poc ne sont pas dans le plan
+#   (pas d'acces direct aux MON requis pour la bascule Rook external).
+# - k8s-cedille-sandbox et k8s-cedille-production-v2 : a decommisionner, exclus.
+ceph_public_ips:
+  # k8s-shared (9 noeuds : 8 workers + gpu-worker-0)
+  k8s-shared-worker-0: 10.0.16.20
+  k8s-shared-worker-1: 10.0.16.21
+  k8s-shared-worker-2: 10.0.16.22
+  k8s-shared-worker-3: 10.0.16.23
+  k8s-shared-worker-4: 10.0.16.24
+  k8s-shared-worker-5: 10.0.16.25
+  k8s-shared-worker-6: 10.0.16.26
+  k8s-shared-worker-7: 10.0.16.27
+  k8s-shared-gpu-worker-0: 10.0.16.28
+  # k8s-poc (8 noeuds : 8 workers)
+  k8s-poc-worker01: 10.0.16.29
+  k8s-poc-worker02: 10.0.16.30
+  k8s-poc-worker03: 10.0.16.31
+  k8s-poc-worker04: 10.0.16.32
+  k8s-poc-worker05: 10.0.16.33
+  k8s-poc-worker06: 10.0.16.34
+  k8s-poc-worker07: 10.0.16.35
+  k8s-poc-worker08: 10.0.16.36
