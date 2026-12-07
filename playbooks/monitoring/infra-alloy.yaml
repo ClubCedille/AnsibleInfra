@@ -41,96 +41,128 @@
           unit: samba
           env: infra
           instance: "{{ ansible_hostname }}"
-    alloy_journal_sources:
-      # ── PVE : daemons Proxmox/cluster ──────────────────────────────────────
-      - name: corosync
-        matches: "_SYSTEMD_UNIT=corosync.service"
-        labels:
-          job: pve
-          unit: corosync
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      - name: pvedaemon
-        matches: "_SYSTEMD_UNIT=pvedaemon.service"
-        labels:
-          job: pve
-          unit: pvedaemon
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      - name: pveproxy
-        matches: "_SYSTEMD_UNIT=pveproxy.service"
-        labels:
-          job: pve
-          unit: pveproxy
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      - name: pvestatd
-        matches: "_SYSTEMD_UNIT=pvestatd.service"
-        labels:
-          job: pve
-          unit: pvestatd
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      - name: ceph_crash
-        matches: "_SYSTEMD_UNIT=ceph-crash.service"
-        labels:
-          job: ceph
-          unit: ceph-crash
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      # ── NAS : daemons applicatifs ───────────────────────────────────────────
-      - name: garage
-        matches: "_SYSTEMD_UNIT=garage.service"
-        labels:
-          job: nas
-          unit: garage
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      - name: nfs_mountd
-        matches: "_SYSTEMD_UNIT=nfs-mountd.service"
-        labels:
-          job: nas
-          unit: nfs-mountd
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      - name: nfsdcld
-        matches: "_SYSTEMD_UNIT=nfsdcld.service"
-        labels:
-          job: nas
-          unit: nfsdcld
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      - name: network_manager
-        matches: "_SYSTEMD_UNIT=NetworkManager.service"
-        labels:
-          job: nas
-          unit: NetworkManager
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      # ── Système : commun PVE + NAS (rsyslog absent, journald-only) ─────────
-      - name: ssh
-        matches: "_SYSTEMD_UNIT=ssh.service"
-        labels:
-          job: system
-          unit: ssh
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      - name: sudo
-        matches: "_COMM=sudo"
-        labels:
-          job: system
-          unit: sudo
-          env: infra
-          instance: "{{ ansible_hostname }}"
-      - name: kernel
-        matches: "_TRANSPORT=kernel"
-        labels:
-          job: system
-          unit: kernel
-          env: infra
-          instance: "{{ ansible_hostname }}"
-        # pve03/pve04 (HPE Gen9): known ixgbe/82599 PCIe PME spurious-interrupt storm,
-        # not fixable without a reboot/PCI rescan. See Plateforme-Cedille#657.
-        drop_regex: "PME: Spurious native interrupt"
+    # Source journald unique : toutes les unités, avec relabeling pour
+    # reconstruire les labels job/unit attendus par les dashboards.
+    alloy_journal_sources: []
+    alloy_extra_config: |
+      // Toutes les unités systemd + noyau, avec reconstruction des labels
+      // job/unit attendus par les dashboards (les 12 sources explicites sont retirées).
+      loki.relabel "journal_labels" {
+        forward_to = []
+
+        rule {
+          source_labels = ["__journal__TRANSPORT"]
+          regex         = ".*"
+          target_label  = "job"
+          replacement   = "system"
+        }
+        rule {
+          source_labels = ["__journal__SYSLOG_IDENTIFIER"]
+          regex         = "^(.+)$"
+          target_label  = "unit"
+          replacement   = "$1"
+        }
+        rule {
+          source_labels = ["__journal__syslog_identifier"]
+          regex         = "^(.+)$"
+          target_label  = "unit"
+          replacement   = "$1"
+        }
+        rule {
+          source_labels = ["__journal__SYSTEMD_UNIT"]
+          regex         = "^([^.]+)\\.service$"
+          target_label  = "unit"
+          replacement   = "$1"
+        }
+        rule {
+          source_labels = ["__journal__systemd_unit"]
+          regex         = "^([^.]+)\\.service$"
+          target_label  = "unit"
+          replacement   = "$1"
+        }
+        rule {
+          source_labels = ["__journal__TRANSPORT"]
+          regex         = "^kernel$"
+          target_label  = "unit"
+          replacement   = "kernel"
+        }
+        rule {
+          source_labels = ["__journal__transport"]
+          regex         = "^kernel$"
+          target_label  = "unit"
+          replacement   = "kernel"
+        }
+        rule {
+          source_labels = ["__journal__COMM"]
+          regex         = "^sudo$"
+          target_label  = "unit"
+          replacement   = "sudo"
+        }
+        rule {
+          source_labels = ["__journal__comm"]
+          regex         = "^sudo$"
+          target_label  = "unit"
+          replacement   = "sudo"
+        }
+        rule {
+          source_labels = ["__journal__SYSTEMD_UNIT"]
+          regex         = "^(pvedaemon|pveproxy|pvestatd|corosync|pve-.+)\\.service$"
+          target_label  = "job"
+          replacement   = "pve"
+        }
+        rule {
+          source_labels = ["__journal__systemd_unit"]
+          regex         = "^(pvedaemon|pveproxy|pvestatd|corosync|pve-.+)\\.service$"
+          target_label  = "job"
+          replacement   = "pve"
+        }
+        rule {
+          source_labels = ["__journal__SYSTEMD_UNIT"]
+          regex         = "^ceph-.+\\.service$"
+          target_label  = "job"
+          replacement   = "ceph"
+        }
+        rule {
+          source_labels = ["__journal__systemd_unit"]
+          regex         = "^ceph-.+\\.service$"
+          target_label  = "job"
+          replacement   = "ceph"
+        }
+        rule {
+          source_labels = ["__journal__SYSTEMD_UNIT"]
+          regex         = "^(garage|nfs-.+|NetworkManager)\\.service$"
+          target_label  = "job"
+          replacement   = "nas"
+        }
+        rule {
+          source_labels = ["__journal__systemd_unit"]
+          regex         = "^(garage|nfs-.+|NetworkManager)\\.service$"
+          target_label  = "job"
+          replacement   = "nas"
+        }
+      }
+
+      loki.source.journal "all_units" {
+        matches        = ""
+        format_as_json = false
+        relabel_rules  = loki.relabel.journal_labels.rules
+        labels         = {
+          env      = "infra",
+          instance = "{{ ansible_hostname }}",
+        }
+        forward_to = [loki.process.journal_clean.receiver]
+      }
+
+      loki.process "journal_clean" {
+        forward_to = [
+          loki.write.infra_loki.receiver,
+        ]
+
+        stage.drop {
+          expression          = "PME: Spurious native interrupt"
+          drop_counter_reason  = "noisy_line"
+        }
+      }
+
   roles:
     - cedille.monitoring.alloy

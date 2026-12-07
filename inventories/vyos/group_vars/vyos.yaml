@@ -1,0 +1,200 @@
+---
+# Paramètres de service PARTAGÉS des routeurs VyOS (HA, routes, DHCP, NAT, OSPF, VPN).
+# Voir docs/vyos-migration/01-inventaire-etat-final.md (état live) et
+# docs/vyos-migration/05-modules-vyos-mapping.md (mapping des playbooks).
+#
+# IMPORTANT — source de vérité des interfaces/IP : `vm_nets` dans les host_vars
+# (`inventories/vyos/host_vars/vyos0{1,2}...yaml`). Aucune interface ni adresse
+# d'interface ne doit être redéclarée ici. Les VIP (`.1`) ne sont PAS des adresses
+# d'interface : elles sont portées par VRRP et prises au cutover.
+#
+# TODO (idée non retenue pour l'instant, inspirée de la PR kumulus #118) :
+# centraliser les blocs de réseaux (`subnets`) dans `group_vars/all/subnets.yaml`
+# et dériver les IP des hôtes avec `ansible.utils.nthhost` dans les host_vars.
+# À n'envisager que si la factorisation devient nécessaire : pour l'instant chaque
+# hôte porte explicitement ses interfaces/IP dans `vm_nets`.
+
+ansible_user: localadmin
+
+vm_proxmox_api:
+  user: "root@pam"
+  password: !vault |
+    $ANSIBLE_VAULT;1.1;AES256
+    38616663323566326538653235663137303731356666336338303339616164366637373438663366
+    3664396432356165363735646236376238633331373332300a356532353031656264333035303939
+    61653665626562323564346563336463393633663231653063616566353961353434363338353531
+    6333623135383336610a343532623531353331643164353261666333663637643437383861373161
+    3564
+  host: 10.0.21.51 # TODO: changer quand on va déménager
+
+vm_name: "{{ inventory_hostname }}"
+vm_proxmox_node: "pve01"
+vm_cpu_type: "host"
+vm_cpu_cores: 4
+vm_memory_mb: 4096
+vm_disk_size: "16G"
+
+vm_net:
+  nameservers: "1.1.1.1,8.8.8.8"
+  search_domain: "etsmtl.club"
+
+vm_user: "{{ ansible_user }}"
+vm_password: !vault |
+  $ANSIBLE_VAULT;1.1;AES256
+  64343436333837663863313337653965333965353963663766656265666234386535383164373566
+  6336623735303639346630613564323062666430663538610a626465663435356562386461613830
+  62653462363039616461363339343133633739663638336464373264343464633863343163303833
+  6264386337356238340a663530313839383561336234626535663330626130396435313433623166
+  34326262346533376166313131323134353765386638353931313762313739666237
+# Clé jumpbox (même convention que kumulus/lanets) — ssh_pubkeys_string n'existe
+# pas dans cet inventaire.
+vm_sshkeys: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcsmOTHd/jDJ9pn7J3XrhbiVTM5GFBc5LcQ8XPLBDS6 jumpbox.event.lanets.ca"
+vm_onboot: true
+
+vm_pool: "Routers"
+
+vm_disk_image_path: "CephFS:import/vyos-custom-amd64.qcow2"
+vm_disk_storage: "RBD_Common"
+vm_disk_format: "raw"
+vm_disk_device: "virtio0"
+vm_cloud_init_storage: "RBD_Common"
+
+vm_delete_if_exists: false
+vm_start_after_creation: true
+
+vyos_domain: "{{ vm_net.search_domain }}"
+
+# Garde-fous de préconfig (revue PR #128) : tout est désactivé jusqu'au cutover T0.
+# La tâche d'activation dédiée retire ces `disable`/met à false au moment T.
+vyos_vrrp_enabled: false
+vyos_dhcp_enabled: false
+vyos_ospf_enabled: false
+vyos_nat_enabled: false
+vyos_vpn_enabled: false
+# Écarte les 6 règles firewall sur vtun0/wg0 tant que le VPN n'est pas déployé
+# (interfaces inexistantes avant le playbook 90_vpn). Passer
+# -e vyos_firewall_skip_vpn_rules=true pour les ignorer, ou basculer en false
+# de façon durable une fois le VPN en place.
+vyos_firewall_skip_vpn_rules: false
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Hauteur de bascule : VRRP + conntrack-sync
+# Les interfaces/IP de sync viennent de `vm_nets` (host_vars, net `ha-sync`) :
+# plus de sync_vlan/sync_subnet/sync_ip_0N dupliqués ici.
+# ─────────────────────────────────────────────────────────────────────────────
+vyos_ha:
+  sync_group: ALL_VIPS
+  vrrp_version: 2
+  preempt_delay: 60 # >= conntrack-sync purge-timeout
+  # Les VRID de vm_nets (2–13) ne reprennent pas les VHID CARP : on force des GARP
+  # au passage MASTER pour éviter un ARP stale au cutover (à valider en lab).
+  garp:
+    master_repeat: 10
+    master_refresh: 300
+    master_refresh_repeat: 3
+  conntrack_sync:
+    protocol: [tcp, udp, icmp]
+    port: 3780
+    purge_timeout: 60
+    startup_resync: true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Liens distants conservés
+# ─────────────────────────────────────────────────────────────────────────────
+vyos_remote_links:
+  # default_gateway = gateway du net `wan` dans vm_nets (host_vars) — pas dupliqué ici.
+  event_gateway: 10.0.21.221 # passerelle événement externe (via 10.0.21.221)
+  event_routes:
+    - 10.66.0.0/16
+    - 10.67.0.0/16
+    - 10.68.0.0/16
+    - 10.69.0.0/16
+  ets:
+    net: ets # VLAN/ip/subnet : vm_nets (host_vars, eth12 / VLAN 2206)
+    upstream_gateway: 10.194.24.1
+    nas_targets: [10.194.24.45, 10.0.21.50]
+    # pf `reply-to` → policy route (à valider en lab)
+    ports: [111, 139, 445, 137, 138, 2049]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Services (détails dans la doc phase 2)
+# ─────────────────────────────────────────────────────────────────────────────
+vyos_services:
+  syslog:
+    host: 10.0.21.95
+    protocol: udp
+  dhcp:
+    mode: active-passive
+    ha_port: 647
+    name_servers: [10.0.48.11, 10.0.48.12] # VM DNS dédiées (VLAN 48)
+    domain_name: etsmtl.club
+    static_mapping_network: k8s-shared # nom vm_nets portant les réservations etcd
+    # `router` (default-router) = VIP du net vm_nets correspondant : dérivé en guards.
+    ranges:
+      k8s-shared: { subnet_id: 9, start: 10.5.9.11, stop: 10.5.9.254 }
+      cicd: { subnet_id: 40, start: 10.0.40.10, stop: 10.0.40.254 }
+      monitoring: { subnet_id: 45, start: 10.0.45.10, stop: 10.0.45.254 }
+      utilitaires: { subnet_id: 48, start: 10.0.48.10, stop: 10.0.48.254 }
+    static_mappings:
+      k8s-shared-controlplane-0: { mac: "bc:24:11:80:50:42", ip: 10.5.9.6 }
+      k8s-shared-controlplane-1: { mac: "bc:24:11:e8:16:6a", ip: 10.5.9.7 }
+      k8s-shared-controlplane-2: { mac: "bc:24:11:75:93:90", ip: 10.5.9.10 }
+      k8s-shared-controlplane-3: { mac: "bc:24:11:3e:5d:71", ip: 10.5.9.5 }
+  wireguard:
+    state: new
+    vlan: null # Pas de VLAN : interface wg0 directe sur le routeur
+    subnet: 10.251.0.0/24
+    server_address: 10.251.0.1/24
+    peers_count: 7
+    peer_first: 10.251.0.2
+    peer_last: 10.251.0.8
+    # endpoint = VIP du net `wan` dans vm_nets (host_vars) — pas dupliqué ici.
+    listen_port: 51820
+    # Aucune clé/certificat n'est migré : tout est régénéré au déploiement.
+  openvpn:
+    state: new
+    role: backup
+    subnet: 10.251.1.0/24
+    server_address: 10.251.1.1
+    ca: new
+    listen_port: 1194
+    # endpoint = VIP du net `wan` dans vm_nets (host_vars) — pas dupliqué ici.
+  ceph:
+    net: ceph-public # subnet/VLAN/MTU : vm_nets (host_vars)
+    vyos_link: true # VRRP VIP .1 + physiques .4/.5 (pattern standard)
+  nat:
+    # translation = VIP du net `wan` dans vm_nets (host_vars) — pas dupliquée ici.
+    # VLANs autorises a sortir (decision revue #128). 16 = L2 Ceph, pas de NAT.
+    # 1009 (k8s-shared) RESTE en production et garde son NAT.
+    # Sortent de production : 1003 (k8s03), 1010 (k8s10), 500 (services) -> plus de NAT.
+    # Cles = noms vm_nets (renommage k8s09/k8spoc → k8s-shared/k8s-poc, 2026-12-04).
+    nat_vlans: [lan, cicd, monitoring, utilitaires, k8s-shared, k8s-poc]
+    port_forward:
+      listen_port: 8081
+      target: 10.0.21.248
+      target_port: 25565
+      protocols: [tcp, udp]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# OSPF sur les liens de peering (area 0 + MD5)
+# ─────────────────────────────────────────────────────────────────────────────
+vyos_ospf:
+  area: "0"
+  # router-id unique par nœud (host_vars), sinon adjacences instables entre vyos01/02.
+  # Interfaces de peering = pve_iname des nets eclipse/peering-64/peering-63 (vm_nets),
+  # dérivées dans les guards — plus de liste d'interfaces figée ici.
+  network_type: broadcast # /29 avec 3 routeurs : pas de point-to-point
+  authentication:
+    type: md5
+    #   Remplacer par une string chiffrée via :
+    #   ansible-vault encrypt_string '<clé>' --name vyos_ospf_md5_key_vaulted
+    key_vaulted: !vault |
+      $ANSIBLE_VAULT;1.1;AES256
+      33623036613161383164666433326166393331663533633237336632303837366138623963333165
+      3333636462653632366134323731333939356634623563630a373630313136663465663039356235
+      37326332666131393231323364393937666365666430356461316666373338646464373531366231
+      3661336635333835360a663436646337666237623264613434666561616661343364316265633036
+      63636662393634373532643132306361366234643231643863363366306165663739333237313935
+      3562663763653732613332376332326238613763326234613930
+  exported_prefixes:
+    - 10.0.21.50/32

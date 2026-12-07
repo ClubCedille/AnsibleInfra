@@ -1,0 +1,22 @@
+---
+# Brouillon — syslog vers Alloy (remplace le §8 de config.j2).
+# Un seul host (10.0.21.95), port par nœud : 5140 (vyos01) / 5141 (vyos02).
+- name: VyOS — syslog
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - import_tasks: includes/vyos_guards.yaml
+
+    - name: Syslog remote (vyos_logging_global)
+      vyos.vyos.vyos_logging_global:
+        state: merged
+        config:
+          hosts:
+            - hostname: "{{ vyos_services.syslog.host }}"
+              port: "{{ vyos_syslog_port | int }}"
+              protocol: "{{ vyos_services.syslog.protocol }}"
+              facilities:
+                - facility: all
+                  severity: info

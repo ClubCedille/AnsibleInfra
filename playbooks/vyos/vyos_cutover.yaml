@@ -1,0 +1,34 @@
+---
+# Point d'entrée DÉDIÉ au cutover T0 (commentaire revue PR #128, point 2).
+# Ne jamais lancer sans la fenêtre de maintenance : les garde-fous de préconfig
+# sont levés et les groupes VRRP prennent les .1.
+#
+#   ansible-playbook -i inventories/vyos/hosts.ini playbooks/vyos/vyos_cutover.yaml \
+#     -e vyos_cutover=true
+#
+# Le rollback repose sur le re-push de `vyos.yaml` SANS ce flag (voir runbook §3).
+
+- name: VyOS — garde-fou cutover (OPNsense éteints)
+  hosts: localhost
+  gather_facts: false
+  vars_prompt:
+    - name: vyos_cutover_confirm
+      prompt: "OPNsense01/02 éteints et CARP arrêté ? (yes/oui)"
+      private: false
+  tasks:
+    - name: Refuser le cutover sans confirmation explicite
+      ansible.builtin.assert:
+        that:
+          - vyos_cutover | default(false) | bool
+          - vyos_cutover_confirm | lower in ['yes', 'oui']
+        fail_msg: >-
+          Cutover refusé : passer -e vyos_cutover=true et confirmer l'arrêt des
+          OPNsense. Pour la préconfig (VRRP/services désactivés), lancer vyos.yaml.
+
+- name: Bascule — re-pousser la configuration avec les garde-fous levés
+  import_playbook: vyos.yaml
+  vars:
+    vyos_vrrp_enabled: true
+    vyos_dhcp_enabled: true
+    vyos_ospf_enabled: true
+    vyos_nat_enabled: true
