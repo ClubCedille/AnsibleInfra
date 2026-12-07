@@ -1,0 +1,33 @@
+---
+# Phase 1 Ceph (VLAN 16) : pose l'IP 10.0.16.1X sur vmbr1.16 des PVE01-08.
+# UNE FOIS uniquement (après le premier `make network/update-vlans` qui crée le
+# sous-vlan et son MTU 9216) : l'adresse est dérivée du nom de hôte et ne doit
+# pas être re-pushée à chaque run récurrent de update-vlans.yaml (les PVE reçoivent
+# des IPs de l'IPAM, ex. 10.0.16.57 sur pve01 — un re-push écraserait l'attribution).
+#
+# Usage : make network/pve-vlan16-ips   (ou ansible-playbook -i inventories/infra/hosts.ini playbooks/network/pve-vlan16-ips.yaml)
+- name: Add Ceph public VLAN16 IP to PVE01-08 (one-shot)
+  hosts: pve
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  module_defaults:
+    group/community.proxmox.proxmox:
+      validate_certs: false
+  connection: local
+
+  tasks:
+    - name: Ensure Ceph public IP 10.0.16.1X on vmbr1.16 (PVE01-08)
+      community.proxmox.proxmox_node_network:
+        api_host: "{{ ansible_host }}"
+        api_user: "{{ pve_api_user }}"
+        api_password: "{{ pve_api_password }}"
+        node: "{{ inventory_hostname | split('.') | first }}"
+        state: present
+        iface: "{{ pve_trunk_bridge }}.16"
+        iface_type: vlan
+        autostart: true
+        mtu: 9216
+        address: "10.0.16.{{ (inventory_hostname | split('.') | first | regex_replace('^pve', '') | int) + 10 }}/24"
+        comments: "CEPH public - MTU 9216"
+      when: inventory_hostname | split('.') | first | regex_replace('^pve', '') | int <= 8
