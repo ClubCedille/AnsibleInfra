@@ -10,6 +10,6 @@
             rule_sets:
               - name: "{{ fw_main_ruleset.name }}"
                 description: "{{ fw_main_ruleset.description }}"
-                default_action: "{{ fw_main_ruleset.default_action | default('deny') }}"
+                default_action: "{{ fw_main_ruleset.default_action | default('drop') }}"
                 rules: "{{ fw_main_ruleset.rules }}"
         state: merged

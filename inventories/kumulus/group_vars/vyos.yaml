@@ -68,7 +68,7 @@ nat_destination_rules_applied:
 fw_main_ruleset:
   name: main
   description: "[ANSIBLE MANAGED] Main firewall ruleset"
-  default_action: deny
+  default_action: drop
   rules:
     - number: 1000
       action: allow
