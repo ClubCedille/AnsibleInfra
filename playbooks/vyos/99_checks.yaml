@@ -1,0 +1,23 @@
+---
+# Brouillon — contrôles opérationnels après commit (même périmètre que config.yaml actuel).
+- name: VyOS — contrôles
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - import_tasks: includes/vyos_guards.yaml
+
+    - name: Contrôles opérationnels après commit
+      vyos.vyos.vyos_command:
+        commands:
+          - show interfaces
+          - show vrrp
+          - show conntrack-sync status
+          - show dhcp server statistics
+          - show ip ospf neighbor
+      register: vyos_checks
+
+    - name: État HA / DHCP / OSPF
+      ansible.builtin.debug:
+        var: vyos_checks.stdout_lines

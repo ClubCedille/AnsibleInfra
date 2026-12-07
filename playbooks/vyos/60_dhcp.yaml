@@ -1,0 +1,63 @@
+---
+# Brouillon — DHCP Kea (remplace le §9 de config.j2).
+# Pas de module DHCP dans vyos.vyos → vyos_config (comportement inchangé).
+# ⚠️ Les noms shared-network passent sur les noms vm_nets (k8s-shared) :
+#    à vérifier que les baux/le Kea HA n'ont pas besoin de compatibilité de nom au T0.
+- name: VyOS — DHCP (Kea)
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - block:
+        - import_tasks: includes/vyos_guards.yaml
+
+        - name: DHCP — ranges par réseau (vm_nets × vyos_services.dhcp.ranges)
+          ansible.builtin.set_fact:
+            dhcp_lines: >-
+              {{ dhcp_lines | default([]) + [
+                   'set service dhcp-server shared-network-name ' ~ item.name ~ ' subnet ' ~ subnet ~ ' subnet-id ' ~ rng.subnet_id,
+                   'set service dhcp-server shared-network-name ' ~ item.name ~ ' subnet ' ~ subnet ~ ' range 0 start ' ~ rng.start,
+                   'set service dhcp-server shared-network-name ' ~ item.name ~ ' subnet ' ~ subnet ~ ' range 0 stop ' ~ rng.stop,
+                   'set service dhcp-server shared-network-name ' ~ item.name ~ ' subnet ' ~ subnet ~ ' option default-router ' ~ vip_by_net[item.name] ]
+                 + (vyos_services.dhcp.name_servers
+                    | map('regex_replace', '^', 'set service dhcp-server shared-network-name ' ~ item.name ~ ' subnet ' ~ subnet ~ ' option name-server ')
+                    | list)
+                  + ['set service dhcp-server shared-network-name ' ~ item.name ~ ' subnet ' ~ subnet
+                     ~ ' option domain-name ' ~ vyos_services.dhcp.domain_name]
+          loop: "{{ vm_nets }}"
+          loop_control:
+            label: "{{ item.name }}"
+          when: "vyos_services.dhcp.ranges[item.name] is defined"
+          vars:
+            rng: "{{ vyos_services.dhcp.ranges[item.name] }}"
+            subnet: "{{ subnet_by_net[item.name] }}"
+
+        - name: DHCP — static mappings etcd (k8s-shared)
+          ansible.builtin.set_fact:
+            dhcp_lines: >-
+              {{ dhcp_lines | default([]) + [
+                   'set service dhcp-server shared-network-name ' ~ k8s.name ~ ' subnet ' ~ k8s_subnet ~ ' static-mapping ' ~ item.key ~ ' mac ' ~ item.value.mac,
+                   'set service dhcp-server shared-network-name ' ~ k8s.name ~ ' subnet ' ~ k8s_subnet ~ ' static-mapping ' ~ item.key ~ ' ip-address ' ~ item.value.ip ] }}
+          loop: "{{ vyos_services.dhcp.static_mappings | dict2items }}"
+          loop_control:
+            label: "{{ item.key }}"
+          vars:
+            k8s: "{{ vm_nets | selectattr('name', 'equalto', vyos_services.dhcp.static_mapping_network) | first }}"
+            k8s_subnet: "{{ subnet_by_net[vyos_services.dhcp.static_mapping_network] }}"
+
+        - name: DHCP — push ranges + options + static mappings (vyos_config)
+          vyos.vyos.vyos_config:
+            lines: "{{ dhcp_lines }}"
+            save: true
+
+        - name: DHCP — HA Kea active-passive (vyos_config)
+          vyos.vyos.vyos_config:
+            lines:
+              - "set service dhcp-server high-availability mode {{ vyos_services.dhcp.mode }}"
+              - "set service dhcp-server high-availability source-address {{ (vm_nets | selectattr('name', 'equalto', 'ha-sync') | first).ip }}"
+              - "set service dhcp-server high-availability name {{ hostvars[peer_host]['vyos_hostname'] }}"
+              - "set service dhcp-server high-availability remote {{ peer_sync_ip }}"
+              - "set service dhcp-server high-availability status {{ 'primary' if vyos_node_index == 1 else 'secondary' }}"
+            save: true
+      when: vyos_dhcp_enabled | bool

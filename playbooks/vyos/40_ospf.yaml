@@ -1,0 +1,118 @@
+---
+# Brouillon — OSPF area 0 + MD5 sur les liens de peering (remplace le §7 de config.j2).
+# ospf_ifaces = [eth9, eth10, eth11] (pve_iname de eclipse, peering-64,
+# peering-63 — source : vm_nets). MAJ 2026-12-04.
+# ⚠️ `set protocols ospf interface <if> area 0` n'est pas couvert par vyos_ospf_interfaces
+#    (pas d'option `area`) → complément vyos_config.
+- name: VyOS — OSPF peering
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - block:
+        - import_tasks: includes/vyos_guards.yaml
+
+        - name: OSPF — paramètres globaux, area 0, redistribution filtrée (vyos_ospfv2)
+          vyos.vyos.vyos_ospfv2:
+            state: merged
+            config:
+              parameters:
+                router_id: "{{ vyos_ospf_router_id }}"
+              passive_interface:
+                - default
+              areas:
+                - area_id: "{{ vyos_ospf.area }}"
+                  authentication: md5
+              redistribute:
+                - route_type: static
+                  route_map: OSPF-EXPORT
+              log_adjacency_changes: enable
+
+        - name: OSPF — area 0 sur chaque interface peering (vyos_config, option absente du module)
+          vyos.vyos.vyos_config:
+            lines: >-
+              {{ ospf_ifaces
+                 | map('regex_replace', '^', 'set protocols ospf interface ')
+                 | map('regex_replace', '$', ' area ' ~ vyos_ospf.area) | list }}
+            save: true
+
+        - name: "OSPF — config des interfaces peering : build (clé MD5 masquée)"
+          ansible.builtin.set_fact:
+            ospf_ifcfg: >-
+              {{ ospf_ifcfg | default([]) + [
+                   { 'name': item,
+                     'address_family': [
+                         { 'afi': 'ipv4',
+                           'network': vyos_ospf.network_type,
+                           'passive': false,
+                           'authentication': { 'md5_key': { 'key_id': 1, 'key': vyos_ospf.authentication.key_vaulted } } } ] } ] }}
+          loop: "{{ ospf_ifaces }}"
+          loop_control:
+            label: "{{ item }}"
+          no_log: true
+
+        - name: "OSPF — interfaces peering : network, passive, MD5 (vyos_ospf_interfaces)"
+          vyos.vyos.vyos_ospf_interfaces:
+            state: merged
+            config: "{{ ospf_ifcfg }}"
+          no_log: true
+
+        - name: "OSPF — prefix-list OSPF-EXPORT : build des entrées"
+          ansible.builtin.set_fact:
+            pl_entries: >-
+              {{ pl_entries | default([]) + [
+                   { 'sequence': (vyos_ospf.exported_prefixes | list).index(item) + 1,
+                     'action': 'permit',
+                     'prefix': item } ] }}
+          loop: "{{ vyos_ospf.exported_prefixes }}"
+          loop_control:
+            label: "{{ item }}"
+
+        - name: OSPF — prefix-list OSPF-EXPORT (vyos_prefix_lists)
+          vyos.vyos.vyos_prefix_lists:
+            state: merged
+            config:
+              - afi: ipv4
+                prefix_lists:
+                  - name: OSPF-EXPORT
+                    entries: "{{ pl_entries }}"
+
+        - name: OSPF — route-map OSPF-EXPORT (vyos_route_maps)
+          vyos.vyos.vyos_route_maps:
+            state: merged
+            config:
+              - route_map: OSPF-EXPORT
+                entries:
+                  - sequence: 10
+                    action: permit
+                    # Métrique externe plus haute sur le BACKUP : évite l'ECMP
+                    # vers le nœud passif (commentaire revue PR #128, point OSPF).
+                    set:
+                      metric: "{{ vyos_ospf_export_metric | int }}"
+                    match:
+                      ip:
+                        address:
+                          list_type: prefix-list
+                          value: OSPF-EXPORT
+
+        - name: "OSPF — ancrage statique /32 : build"
+          # L'ancien template liait le /32 à l'interface LAN (pas un next-hop VIP) :
+          # `set protocols static route <prefix> interface <lan>`.
+          ansible.builtin.set_fact:
+            anchor_routes: >-
+              {{ anchor_routes | default([]) + [
+                   { 'dest': item,
+                     'next_hops': [ { 'interface': iface_by_net['lan'] } ] } ] }}
+          loop: "{{ vyos_ospf.exported_prefixes }}"
+          loop_control:
+            label: "{{ item }}"
+
+        - name: OSPF — ancrage statique /32 via interface LAN (vyos_static_routes)
+          vyos.vyos.vyos_static_routes:
+            state: merged
+            config:
+              - address_families:
+                  - afi: ipv4
+                    routes: "{{ anchor_routes }}"
+      when: vyos_ospf_enabled | bool

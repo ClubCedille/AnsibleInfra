@@ -1,0 +1,499 @@
+---
+_comment:
+  Baseline traduite des 43 règles OPNsense live (2026-12-01). À MODIFIER pour
+  la nouvelle architecture.
+vyos_firewall_rules:
+  - rule: 10
+    opnsense_seq: "600"
+    chain: input
+    interface: eth0.254
+    direction: in
+    action: accept
+    protocol: null
+    source: 10.0.254.0/30
+    destination: 10.0.254.1
+    port: null
+    description: HA | Allow sync traffic from peer (pfsync + XMLRPC)
+  - rule: 20
+    opnsense_seq: "10"
+    chain: input
+    interface: eth1
+    direction: in
+    action: accept
+    protocol: udp
+    source: null
+    destination: 142.137.247.101
+    port: "51820"
+    description: WAN | Allow WireGuard inbound (UDP 51820)
+  - rule: 30
+    opnsense_seq: "20"
+    chain: input
+    interface: eth1
+    direction: in
+    action: accept
+    protocol: udp
+    source: null
+    destination: 142.137.247.101
+    port: "1194"
+    description: WAN | Allow OpenVPN inbound (UDP 1194)
+  - rule: 40
+    opnsense_seq: "30"
+    chain: output
+    interface: eth1
+    direction: out
+    action: accept
+    protocol: udp
+    source: null
+    destination: 142.137.247.101
+    port: "1194"
+    description: WAN | Allow OpenVPN outbound (UDP 1194)
+  - rule: 50
+    opnsense_seq: "40"
+    chain: input
+    interface: eth1
+    direction: in
+    action: accept
+    protocol: icmp
+    source: null
+    destination: 142.137.247.101
+    port: null
+    description: WAN | Allow ICMP inbound
+  - rule: 60
+    opnsense_seq: "50"
+    chain: output
+    interface: eth1
+    direction: out
+    action: accept
+    protocol: icmp
+    source: null
+    destination: 142.137.247.101
+    port: null
+    description: WAN | Allow ICMP outbound
+  - rule: 70
+    opnsense_seq: "100"
+    chain: forward
+    interface: eth0.21
+    direction: in
+    action: accept
+    protocol: null
+    source: 10.0.21.0/24
+    destination: null
+    port: null
+    description: LAN | Allow LAN to any (IPv4)
+  - rule: 80
+    opnsense_seq: "110"
+    chain: forward
+    interface: eth0.21
+    direction: in
+    action: accept
+    protocol: null
+    source: 10.0.21.0/24
+    destination: null
+    port: null
+    description: LAN | Allow LAN to any (IPv6)
+  - rule: 90
+    opnsense_seq: "200"
+    chain: forward
+    interface: vtun0
+    direction: in
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: OpenVPN | Allow inbound
+  - rule: 100
+    opnsense_seq: "210"
+    chain: output
+    interface: vtun0
+    direction: out
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: OpenVPN | Allow outbound
+  - rule: 110
+    opnsense_seq: "300"
+    chain: forward
+    interface: eth0.1003
+    direction: in
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: k8s03 (opt3) | Allow all inbound
+  - rule: 120
+    opnsense_seq: "310"
+    chain: forward
+    interface: eth0.500
+    direction: in
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: services (opt5) | Allow all inbound
+  - rule: 130
+    opnsense_seq: "320"
+    chain: forward
+    interface: eth0.1009
+    direction: in
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: k8s09 (opt10) | Allow all inbound
+  - rule: 140
+    opnsense_seq: "330"
+    chain: forward
+    interface: eth0.1010
+    direction: in
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: k8s10 (opt13) | Allow all inbound
+  - rule: 150
+    opnsense_seq: "400"
+    chain: forward
+    interface: wg0
+    direction: in
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: breakingglass WG (opt11) | Allow inbound
+  - rule: 160
+    opnsense_seq: "410"
+    chain: output
+    interface: wg0
+    direction: out
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: breakingglass WG (opt11) | Allow outbound
+  - rule: 170
+    opnsense_seq: "500"
+    chain: forward
+    interface: wg0
+    direction: in
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: WireGuard group | Allow inbound
+  - rule: 180
+    opnsense_seq: "510"
+    chain: output
+    interface: wg0
+    direction: out
+    action: accept
+    protocol: null
+    source: null
+    destination: null
+    port: null
+    description: WireGuard group | Allow outbound
+  - rule: 190
+    opnsense_seq: "340"
+    chain: forward
+    interface: eth0.1300
+    direction: in
+    action: accept
+    protocol: null
+    source: 10.0.130.0/24
+    destination: 10.0.21.0/24
+    port: null
+    description: k8s poc vers mgmt
+  - rule: 200
+    opnsense_seq: "345"
+    chain: forward
+    interface: eth0.1300
+    direction: in
+    action: accept
+    protocol: null
+    source: 10.0.130.0/24
+    destination: null
+    port: null
+    description: k8s poc sortie WAN
+  - rule: 210
+    opnsense_seq: "330"
+    chain: forward
+    interface: eth0.21
+    direction: in
+    action: accept
+    protocol: null
+    source: 10.0.21.0/24
+    destination: 10.0.130.0/24
+    port: null
+    description: mgmt vers k8s poc
+  - rule: 220
+    opnsense_seq: "700"
+    chain: forward
+    interface: eth0.40
+    direction: in
+    action: accept
+    protocol: tcp_udp
+    source: null
+    destination: null
+    port: "53"
+    description: CI/CD (opt-dynamic) | Allow DNS outbound
+  - rule: 230
+    opnsense_seq: "710"
+    chain: forward
+    interface: eth0.40
+    direction: in
+    action: accept
+    protocol: tcp
+    source: null
+    destination: null
+    port: "443"
+    description: CI/CD (opt-dynamic) | Allow HTTPS outbound (internet + Forgejo)
+  - rule: 240
+    opnsense_seq: "720"
+    chain: forward
+    interface: eth0.40
+    direction: in
+    action: accept
+    protocol: icmp
+    source: null
+    destination: null
+    port: null
+    description: CI/CD (opt-dynamic) | Allow ICMP outbound
+  - rule: 250
+    opnsense_seq: "820"
+    chain: forward
+    interface: eth0.40
+    direction: in
+    action: accept
+    protocol: tcp
+    source: null
+    destination: null
+    port: "80"
+    description: CI/CD (opt-dynamic) | Allow HTTPS outbound (internet + Forgejo)
+  - rule: 260
+    opnsense_seq: "730"
+    chain: forward
+    interface: eth0.40
+    direction: in
+    action: accept
+    protocol: tcp
+    source: null
+    destination: 10.0.21.0/24
+    port: "8006"
+    description: CI/CD (opt-dynamic) | Allow Proxmox API outbound to mgmt (TCP 8006)
+  - rule: 270
+    opnsense_seq: "740"
+    chain: forward
+    interface: eth0.40
+    direction: in
+    action: accept
+    protocol: tcp
+    source: null
+    destination: 10.0.21.0/24
+    port: "22"
+    description: CI/CD (opt-dynamic) | Allow SSH outbound to mgmt (TCP 22)
+  - rule: 280
+    opnsense_seq: "750"
+    chain: forward
+    interface: eth0.40
+    direction: in
+    action: accept
+    protocol: tcp
+    source: null
+    destination: 10.66.0.0/16
+    port: "22"
+    description: CI/CD (opt-dynamic) | Allow SSH outbound to VLAN 66 (TCP 22)
+  - rule: 290
+    opnsense_seq: "760"
+    chain: forward
+    interface: eth0.40
+    direction: in
+    action: accept
+    protocol: tcp
+    source: null
+    destination: 10.67.0.0/16
+    port: "22"
+    description: CI/CD (opt-dynamic) | Allow SSH outbound to VLAN 67 (TCP 22)
+  - rule: 300
+    opnsense_seq: "830"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.194.24.0/24
+    destination: 10.194.24.45
+    port: "445"
+    description: Backup SMB ETS_Interne -> NAS TCP/445 -> 10.194.24.45
+  - rule: 310
+    opnsense_seq: "831"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.194.24.0/24
+    destination: 10.194.24.45
+    port: "139"
+    description: Backup SMB ETS_Interne -> NAS TCP/139 -> 10.194.24.45
+  - rule: 320
+    opnsense_seq: "832"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: udp
+    source: 10.194.24.0/24
+    destination: 10.194.24.45
+    port: 137-138
+    description: Backup SMB ETS_Interne -> NAS UDP/137-138 -> 10.194.24.45
+  - rule: 330
+    opnsense_seq: "833"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.194.24.0/24
+    destination: 10.0.21.50
+    port: "445"
+    description: Backup SMB ETS_Interne -> NAS TCP/445 -> 10.0.21.50
+  - rule: 340
+    opnsense_seq: "834"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.194.24.0/24
+    destination: 10.0.21.50
+    port: "139"
+    description: Backup SMB ETS_Interne -> NAS TCP/139 -> 10.0.21.50
+  - rule: 350
+    opnsense_seq: "835"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: udp
+    source: 10.194.24.0/24
+    destination: 10.0.21.50
+    port: 137-138
+    description: Backup SMB ETS_Interne -> NAS UDP/137-138 -> 10.0.21.50
+  - rule: 360
+    opnsense_seq: "836"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.194.24.0/24
+    destination: 10.194.24.45
+    port: "2049"
+    description: Backup NFS ETS_Interne -> NAS TCP/2049 -> 10.194.24.45
+  - rule: 370
+    opnsense_seq: "837"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: udp
+    source: 10.194.24.0/24
+    destination: 10.194.24.45
+    port: "2049"
+    description: Backup NFS ETS_Interne -> NAS UDP/2049 -> 10.194.24.45
+  - rule: 380
+    opnsense_seq: "838"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.194.24.0/24
+    destination: 10.194.24.45
+    port: "111"
+    description: Backup NFS ETS_Interne -> NAS TCP/111 -> 10.194.24.45
+  - rule: 390
+    opnsense_seq: "839"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: udp
+    source: 10.194.24.0/24
+    destination: 10.194.24.45
+    port: "111"
+    description: Backup NFS ETS_Interne -> NAS UDP/111 -> 10.194.24.45
+  - rule: 400
+    opnsense_seq: "840"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.194.24.0/24
+    destination: 10.0.21.50
+    port: "2049"
+    description: Backup NFS ETS_Interne -> NAS TCP/2049 -> 10.0.21.50
+  - rule: 410
+    opnsense_seq: "841"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: udp
+    source: 10.194.24.0/24
+    destination: 10.0.21.50
+    port: "2049"
+    description: Backup NFS ETS_Interne -> NAS UDP/2049 -> 10.0.21.50
+  - rule: 420
+    opnsense_seq: "842"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.194.24.0/24
+    destination: 10.0.21.50
+    port: "111"
+    description: Backup NFS ETS_Interne -> NAS TCP/111 -> 10.0.21.50
+  - rule: 430
+    opnsense_seq: "843"
+    chain: forward
+    interface: eth0.2206
+    direction: in
+    action: accept
+    protocol: udp
+    source: 10.194.24.0/24
+    destination: 10.0.21.50
+    port: "111"
+    description: Backup NFS ETS_Interne -> NAS UDP/111 -> 10.0.21.50
+vyos_firewall_anti_lockout:
+  - rule: 5
+    chain: input
+    interface: eth0.21
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.0.21.0/24
+    destination: null
+    port: "22"
+    description: anti-lockout SSH depuis le LAN
+  - rule: 6
+    chain: input
+    interface: eth0.21
+    direction: in
+    action: accept
+    protocol: tcp
+    source: 10.0.21.0/24
+    destination: null
+    port: "443"
+    description: anti-lockout HTTPS depuis le LAN

@@ -1,0 +1,53 @@
+---
+# Brouillon — WireGuard + OpenVPN. Pas de module dans vyos.vyos → vyos_config.
+# SQUELETTE : les clés ne sont pas encore générées (porte 9 du runbook).
+# Convention doc 03 §4bis : aucun secret en clair dans le repo — à brancher sur
+# des variables vaultées (à créer) :
+#   vyos_wg_private_key — clé privée wg0 (génération sur le routeur puis archivée au vault)
+#   vyos_wg_peers       — liste de { name, public_key, allowed_ips }
+#   vyos_ovpn_ca        — nouvelle CA (easy-rsa)
+#   vyos_ovpn_server_cert / vyos_ovpn_server_key — certificat serveur
+- name: VyOS — VPN (WireGuard + OpenVPN)
+  hosts: vyos
+  connection: network_cli
+  gather_facts: false
+
+  tasks:
+    - block:
+        - import_tasks: includes/vyos_guards.yaml
+
+        - name: "VPN — génération des lignes WireGuard (TODO : brancher sur variables vaultées)"
+          ansible.builtin.debug:
+            msg: >-
+              TODO WireGuard — wg0, {{ vyos_services.wireguard.subnet }},
+              serveur {{ vyos_services.wireguard.server_address }},
+              port {{ vyos_services.wireguard.listen_port }},
+              7 peers {{ vyos_services.wireguard.peer_first }}..{{ vyos_services.wireguard.peer_last }},
+              endpoint {{ wan_vip }} (VIP du net wan dans vm_nets).
+              Lignes set à générer à partir de vyos_wg_private_key / vyos_wg_peers (vault).
+              cf. docs/vyos-migration/03-iac-et-adressage.md §4bis.
+
+        - name: "VPN — génération des lignes OpenVPN (TODO : CA + certificats à générer)"
+          ansible.builtin.debug:
+            msg: >-
+              TODO OpenVPN (backup) — {{ vyos_services.openvpn.subnet }},
+              serveur {{ vyos_services.openvpn.server_address }},
+              port {{ vyos_services.openvpn.listen_port }},
+              endpoint {{ wan_vip }}, nouvelle CA (easy-rsa).
+              cf. docs/vyos-migration/03-iac-et-adressage.md §4bis.
+      when: vyos_vpn_enabled | default(false) | bool
+
+    # TODO — ex. structure des lignes (à valider en lab) :
+    # - name: VPN — push WireGuard (vyos_config)
+    #   vyos.vyos.vyos_config:
+    #     lines:
+    #       - "set interfaces wireguard wg0 address {{ vyos_services.wireguard.server_address }}"
+    #       - "set interfaces wireguard wg0 listen-port {{ vyos_services.wireguard.listen_port }}"
+    #       - "set interfaces wireguard wg0 private-key file /config/auth/wg0.key"
+    #       - "set interfaces wireguard wg0 peer {{ item.name }} public-key {{ item.public_key }}"
+    #       - "set interfaces wireguard wg0 peer {{ item.name }} allowed-ips {{ item.allowed_ips }}"
+    #     loop: "{{ vyos_wg_peers }}"
+    #     save: true
+    #
+    # TODO — policy route ETS reply-to (VLAN 2206) : PAS de module, vyos_config.
+    #   Interface présente dans vm_nets (eth12, doc 05 §7.1) : à valider en lab.
