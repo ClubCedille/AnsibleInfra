@@ -3,9 +3,9 @@ name: k8s-shared
 labels:
   COMMUN: ""
 kubernetes:
-  version: v1.36.3
+  version: v1.36.4
 talos:
-  version: v1.13.7
+  version: v1.13.11
 features:
   enableWorkloadProxy: true
 patches:
