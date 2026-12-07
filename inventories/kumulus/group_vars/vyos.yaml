@@ -1,5 +1,6 @@
 ---
 ansible_user: localadmin
+ansible_connection: network_cli
 
 vm_proxmox_api:
   user: "root@pam"
