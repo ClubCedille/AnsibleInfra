@@ -62,3 +62,21 @@ nat_destination_rules_applied:
     description: "Allow internet to access k8s ingress"
     destination_ip: "{{ subnets.wan | ansible.utils.nthhost(220) }}"
     translation_ip: "{{ subnets.k8s | ansible.utils.nthhost(150) }}"
+
+fw_main_ruleset:
+  name: main
+  description: "[ANSIBLE MANAGED] Main firewall ruleset"
+  default_action: deny
+  rules:
+    - number: 1000
+      action: allow
+      description: "Allow runners to access everything"
+      source:
+        address: "{{ subnet.runners }}"
+    - number: 1010
+      action: allow
+      description: "Allow k8s to access wan"
+      source:
+        address: "{{ subnets.k8s }}"
+      destination:
+        address: "{{ subnets.wan }}"

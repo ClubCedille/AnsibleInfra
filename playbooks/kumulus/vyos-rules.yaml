@@ -1,0 +1,15 @@
+---
+- name: Configure Firewall rules
+  hosts: vyos
+  gather_facts: true
+  tasks:
+    - name: Create firewall rules
+      vyos.vyos.vyos_firewall_rules:
+        config:
+          - afi: ipv4
+            rule_sets:
+              - name: "{{ fw_main_ruleset.name }}"
+                description: "{{ fw_main_ruleset.description }}"
+                default_action: "{{ fw_main_ruleset.default_action | default('deny') }}"
+                rules: "{{ fw_main_ruleset.rules }}"
+        state: merged
