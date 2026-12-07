@@ -74,7 +74,7 @@ fw_main_ruleset:
       action: allow
       description: "Allow runners to access everything"
       source:
-        address: "{{ subnet.runners }}"
+        address: "{{ subnets.runners }}"
     - number: 1010
       action: allow
       description: "Allow k8s to access wan"
