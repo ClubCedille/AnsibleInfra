@@ -7,4 +7,4 @@
   hosts: switches_event
   gather_facts: false
   roles:
-    - cedille.cisco-3850.config
+    - cedille.cisco3850.config
