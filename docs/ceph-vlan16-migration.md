@@ -67,7 +67,7 @@ Le vrai facteur limitant reste la redondance des données (réplicas/EC), pas le
 | `inventories/vyos/group_vars/vyos.yaml` + `templates/config.j2` déclarent le VLAN16 gateway | **Garde-fou** : `vyos_vrrp_enabled: false` en préconfig ; `.1`/`.4`/`.5` inactifs jusqu'au big-bang VyOS. |
 | Aucun template Ansible de `ceph.conf` ni de gestion des MON dans le repo | **Décision** : opérations MON/status manuelles sur PVE via `pvesh`/`pveceph`, documentées dans le runbook (§7) — pas d'Ansible non idempotent. |
 | Croisement ARP/NetBox des plages `.11–.18` et `.20–.36` | NetBox nécessite le mot de passe Vault absent de la machine de préparation ; script d'extension fourni, à relancer avant exécution. |
-| Noms exacts des configmaps Rook (`rook-ceph-mon-endpoints`) et namespaces des 2 clusters | À confirmer sur place avant la PR « clients » (§7 étape 3). |
+| Noms exacts des configmaps Rook (`rook-ceph-mon-endpoints`) et namespaces des 2 clusters | **Confirmé (2026-12-03) : namespace `rook-ceph-external`** (mode external) sur shared + poc ; voir `docs/ceph-vlan16-clients.md` §2. |
 | « Retirer le rôle Ceph de vmbr0 » (§9) | À préciser : `vmbr0` est le bridge management ; l'action réelle est de retirer le CIDR `10.0.21.x` de `public_network`, pas un rôle sur `vmbr0`. |
 
 ## 3. Plan d'adressage `10.0.16.0/24`
@@ -162,9 +162,11 @@ Rollback : retirer la NIC et l'entrée machine config.
 3. Basculer les clients **sans retirer les anciens endpoints** :
    - PVE : ajouter les mons `10.0.16.1X` à `mon_host`, remonter `/mnt/pve/CephFS`, mettre à jour
      tout `monhost` explicite dans `/etc/pve/storage.cfg`.
-   - Rook (shared + poc) : confirmer le propriétaire de `rook-ceph-mon-endpoints` (l'opérateur
-     peut réconcilier), patcher `data`, `csi-cluster-config-json` et le secret `rook-ceph-mon`
-     (`mon_host`) avec les 17 endpoints, puis `rollout restart` des operator/ctrlplugins/nodeplugins.
+    - Rook (shared + poc, ns `rook-ceph-external`) : confirmer le propriétaire de
+      `rook-ceph-mon-endpoints` (l'opérateur peut réconcilier — finalizer
+      `ceph.rook.io/disaster-protection` observé), patcher `data`, `csi-cluster-config-json` et le
+      secret `rook-ceph-config` (`mon_host`) avec les 17 endpoints, puis `rollout restart` des CSI
+      deployments/daemonsets (voir `docs/ceph-vlan16-clients.md` §2).
    - Kernel client CephFS : valider sur un nœud avant généralisation (le monmap est suivi automatiquement).
    - Vérifier que chaque client atteint chaque hôte OSD en `10.0.16.1X` en L2 (jumbo ping inclus),
      y compris `gpu-worker-0`.
@@ -255,6 +257,6 @@ côté VyOS. À valider avec les zones firewall.
 | `playbooks/network/update-vlans.yaml` | IP `vmbr1.16` (extends play 1) |
 | `playbooks/omni/k8s-shared-vms.yaml` et équivalents | NIC VLAN16 MTU 9216 + IP statique |
 | `/etc/pve/ceph.conf` et `/etc/pve/storage.cfg` | **manuel** (`pvesh`/`pveceph`, pmxcfs partagé) : `public_network`, `mon_host`, `monhost` des storages |
-| Configmaps `rook-ceph-mon-endpoints` + `csi-cluster-config-json` + secret `rook-ceph-mon` (2 clusters) | endpoints MON `10.0.16.x` |
+| CM `rook-ceph-mon-endpoints` (clés `data` + `csi-cluster-config-json`) + secret `rook-ceph-config` (`mon_host`) (2 clusters, ns `rook-ceph-external`) | endpoints MON `10.0.16.x` |
 | `inventories/vyos/group_vars/vyos.yaml` | inchangé pendant la migration (garde-fou `vyos_vrrp_enabled: false`) |
 | `docs/vyos-migration/*` | porte #8 mise à jour seulement au big-bang VyOS |
