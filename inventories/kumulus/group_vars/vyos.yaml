@@ -71,12 +71,12 @@ fw_main_ruleset:
   default_action: drop
   rules:
     - number: 1000
-      action: allow
+      action: accept
       description: "Allow runners to access everything"
       source:
         address: "{{ subnets.runners }}"
     - number: 1010
-      action: allow
+      action: accept
       description: "Allow k8s to access wan"
       source:
         address: "{{ subnets.k8s }}"
