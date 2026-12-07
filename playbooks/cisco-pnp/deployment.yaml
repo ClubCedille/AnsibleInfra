@@ -8,7 +8,7 @@
   gather_facts: true
   become: true
   roles:
-    - cedille.cisco-3850.pnp_server
+    - cedille.cisco3850.pnp_server
 
   tasks:
     - name: Ensure PnP artifact directories are owned by backend user
