@@ -197,27 +197,38 @@ Rollback à chaque étape : remettre l'ancien ordre/CIDR dans `public_network`, 
 
 ## 8. Phase 5 — lien routé VyOS + MSS clamping (À LA FIN, après migration Ceph)
 
-Le chemin routé entre le VLAN 16 (9216) et les réseaux 1500 sera nécessaire plus tard.
-La fragmentation/défragmentation ne règle pas le blackhole pour du TCP avec bit DF : il faut
-**clamp la MSS des SYN dans les deux sens** sur les deux interfaces VyOS :
+Le chemin routé entre le VLAN 16 (9216) et les réseaux 1500 sera nécessaire plus tard, pour
+les **clients S3 externes uniquement**. Il est **désactivé par défaut** via
+`vyos_ceph_routed_enabled: false` dans `vyos.yaml` (PR6 de la stack) et ne doit être activé
+qu'une fois la migration Ceph terminée. La fragmentation/défragmentation ne règle pas le
+blackhole pour du TCP avec bit DF : il faut **clamp la MSS des SYN dans les deux sens**.
+Deux policies distinctes sont utilisées (`CEPH-MSS-IN` sur `eth0.16`, `CEPH-MSS-OUT` sur les
+interfaces d'entrée des clients S3 externes — voir `vyos_services.ceph.mss_out_interfaces`) :
 
 ```bash
-# sens VLAN16 -> VLAN21
-set policy route CEPH-MSS rule 10 description 'Clamp Ceph TCP MSS 10.0.16.0/24 -> 1500'
-set policy route CEPH-MSS rule 10 protocol 'tcp'
-set policy route CEPH-MSS rule 10 tcp flags 'SYN'
-set policy route CEPH-MSS rule 10 source address '10.0.16.0/24'
-set policy route CEPH-MSS rule 10 set tcp-mss '1460'
-set policy route CEPH-MSS interface eth0.16
+# CEPH-MSS-IN : SYN entrant par le VLAN16 (source 10.0.16.0/24)
+set policy route CEPH-MSS-IN description 'Clamp Ceph TCP MSS 10.0.16.0/24 -> 1500'
+set policy route CEPH-MSS-IN rule 10 protocol 'tcp'
+set policy route CEPH-MSS-IN rule 10 tcp flags 'SYN'
+set policy route CEPH-MSS-IN rule 10 source address '10.0.16.0/24'
+set policy route CEPH-MSS-IN rule 10 set tcp-mss '1460'
+set policy route CEPH-MSS-IN interface eth0.16
 
-# sens VLAN21 -> VLAN16
-set policy route CEPH-MSS rule 20 description 'Clamp Ceph TCP MSS -> 10.0.16.0/24'
-set policy route CEPH-MSS rule 20 protocol 'tcp'
-set policy route CEPH-MSS rule 20 tcp flags 'SYN'
-set policy route CEPH-MSS rule 20 destination address '10.0.16.0/24'
-set policy route CEPH-MSS rule 20 set tcp-mss '1460'
-set policy route CEPH-MSS interface eth0.21
+# CEPH-MSS-OUT : SYN a destination du VLAN16, sur CHAQUE interface d'entree des clients
+set policy route CEPH-MSS-OUT description 'Clamp Ceph TCP MSS -> 10.0.16.0/24'
+set policy route CEPH-MSS-OUT rule 10 protocol 'tcp'
+set policy route CEPH-MSS-OUT rule 10 tcp flags 'SYN'
+set policy route CEPH-MSS-OUT rule 10 destination address '10.0.16.0/24'
+set policy route CEPH-MSS-OUT rule 10 set tcp-mss '1460'
+set policy route CEPH-MSS-OUT interface eth0.21     # LAN
+set policy route CEPH-MSS-OUT interface eth0.2206   # Infra ETS
+set policy route CEPH-MSS-OUT interface wg0         # WireGuard
 ```
+
+> **Avant d'activer le flag** : ajuster `mss_out_interfaces` — la policy route VyOS matche sur
+> l'**interface d'entrée** (ajouter `eth1` si un accès WAN direct est prévu). Vérifier au
+> tcpdump, sur la version VyOS déployée : (a) `tcp flags SYN` matche aussi le SYN-ACK
+> (ajouter une règle `syn,ack` sinon), (b) la casse du flag est acceptée (`SYN` vs `syn`).
 
 `1460 = 1500 − 40` (MTU du chemin le plus étroit moins en-têtes TCP/IP). À adapter si le
 chemin entier passe en 9216 (MSS 9176). Autoriser également l'ICMP *Fragmentation Needed*
@@ -229,14 +240,14 @@ Tests vérifiables (remplacent « tester le jumbo ↔ 1500 ») :
   (vérifier que `tcp flags SYN` matche aussi le SYN-ACK sur la version retenue).
 - `iperf3` TCP dans les deux sens + un flux S3 réel.
 
-Deux policies distinctes (une par interface, une seule règle chacune) sont plus lisibles que
-les règles 10/20 évaluées sur les deux interfaces.
 
 **Routage asymétrique à traiter à ce moment-là** (clients S3 externes) : une requête entre par
 VyOS sur le VLAN16, mais la réponse d'un PVE sourcée en `10.0.16.1X` suivrait la route par
-défaut via VLAN21. Pistes : policy routing source-based sur les PVE (`ip rule from
-10.0.16.0/24 lookup <table>`, `rp_filter=2` sur `vmbr1.16`) ou RGW derrière un VIP/reverse proxy
-côté VyOS. À valider avec les zones firewall.
+défaut via VLAN21 (pas via VLAN16, sauf si la source est dans 10.0.16.0/24). Pistes :
+policy routing source-based sur les PVE (`ip rule from 10.0.16.0/24 lookup <table>` + route
+retour vers le client, `rp_filter=2` sur `vmbr1.16`) ou RGW derrière un VIP/reverse proxy côté
+VyOS. À valider avec les zones firewall, pour chaque interface d'entrée listée dans
+`mss_out_interfaces` (LAN 21, ETS 2206, WireGuard).
 
 ⚠️ Le clamp ne agit que sur les **nouvelles** connexions TCP et seulement sur un chemin
 **routé** — il ne corrige pas un décalage MTU sur un lien L2 (d'où le test du §5).
@@ -248,6 +259,8 @@ côté VyOS. À valider avec les zones firewall.
 - NetBox, monitoring, `docs/VLANRegistry.md`, `docs/vyos-migration/*` (la porte #8 passe à
   « déployé » seulement au big-bang VyOS, pas pendant la migration Ceph).
 - Aucune modification aux OPNsense.
+- Checklist complète : `docs/ceph-vlan16-cleanup.md` (config/storage, quorum, clients MON —
+  PVE, Rook, RGW, healthchecker, monitoring, NetBox).
 
 ## 10. Fichiers IaC à modifier
 
