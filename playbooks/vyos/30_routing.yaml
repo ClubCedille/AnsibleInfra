@@ -8,7 +8,8 @@
   gather_facts: false
 
   tasks:
-    - import_tasks: includes/vyos_guards.yaml
+    - name: Guards — préconditions VyOS
+      ansible.builtin.import_tasks: includes/vyos_guards.yaml
 
     - name: Routes événement → build
       ansible.builtin.set_fact:

@@ -17,7 +17,8 @@
     - ../../inventories/vyos/group_vars/vyos_firewall.yaml
 
   tasks:
-    - import_tasks: includes/vyos_guards.yaml
+    - name: Guards — préconditions VyOS
+      ansible.builtin.import_tasks: includes/vyos_guards.yaml
 
     - name: Firewall — interfaces mortes (aliasées vers un réseau absent de vm_nets)
       ansible.builtin.set_fact:
@@ -28,7 +29,7 @@
     - name: Firewall — remappage des interfaces (baseline + anti-lockout)
       ansible.builtin.set_fact:
         fw_mapped: >-
-          {{ fw_mapped | default([]) + [ item | combine({'interface': mapped}) ] }}
+          {{ fw_mapped | default([]) + [item | combine({'interface': mapped})] }}
       loop: "{{ vyos_firewall_rules + vyos_firewall_anti_lockout }}"
       loop_control:
         label: "{{ item.rule }} — {{ item.description }}"
