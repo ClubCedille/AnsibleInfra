@@ -150,7 +150,7 @@ jobs:
           if [ "$HAS_VAULT_SECRET" = "true" ]; then
             vault_args=(VAULT_PASSWORD_FILE="$RUNNER_TEMP/ansible_vault_pass")
           fi
-          make "$TARGET" inventory="inventories/${INVENTORY_NAME}/hosts.ini" DRY_RUN="$DRY_RUN" LIMIT="$LIMIT" extra_vars="$EXTRA_VARS" "${vault_args[@]} "
+          make "$TARGET" inventory="inventories/${INVENTORY_NAME}/hosts.ini" DRY_RUN="$DRY_RUN" LIMIT="$LIMIT" extra_vars="$EXTRA_VARS" "${vault_args[@]}"
 
       - name: Clean up SSH deploy key
         if: always()
