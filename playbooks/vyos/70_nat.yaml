@@ -9,8 +9,11 @@
   gather_facts: false
 
   tasks:
-    - block:
-        - import_tasks: includes/vyos_guards.yaml
+    - name: Bloc de configuration VyOS
+      when: vyos_nat_enabled | bool
+      block:
+        - name: Guards — préconditions VyOS
+          ansible.builtin.import_tasks: includes/vyos_guards.yaml
 
         - name: NAT — règles source par VLAN (build)
           ansible.builtin.set_fact:
@@ -51,4 +54,3 @@
         #     lines:
         #       - "set nat isakmp enable"
         #     save: true
-      when: vyos_nat_enabled | bool

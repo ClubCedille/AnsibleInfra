@@ -8,7 +8,8 @@
   gather_facts: false
 
   tasks:
-    - import_tasks: includes/vyos_guards.yaml
+    - name: Guards — préconditions VyOS
+      ansible.builtin.import_tasks: includes/vyos_guards.yaml
 
     - name: Hostname + domaine (vyos_hostname)
       vyos.vyos.vyos_hostname:
@@ -18,5 +19,5 @@
 
     - name: Domaine (vyos_system)
       vyos.vyos.vyos_system:
-        state: merged
+        state: present
         domain_name: "{{ vyos_domain }}"

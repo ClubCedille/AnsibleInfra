@@ -7,7 +7,10 @@
 # ils ne sont pas figés dans l'inventaire. Les manifests sont générés dans
 # /tmp/opencode ; RIEN n'est appliqué à Omni sans -e omni_apply=true.
 #
-# Prérequis : omnictl authentifié pour le compte de service / l'opérateur.
+# En mode --check (dry-run CI), les appels omnictl sont ignorés : le runner
+# n'a pas d'auth Omni et le lint couvre déjà la validation du templating.
+#
+# Prérequis (hors --check) : omnictl authentifié pour l'opérateur.
 # Usage : make omni/k8s-shared-node-config
 #         make omni/k8s-shared-node-config EXTRA_VARS="omni_apply=true"
 - name: Render and diff Omni configuration for k8s-shared
@@ -26,102 +29,112 @@
     omni_shared_node_manifest: "{{ omni_shared_render_dir }}/k8s-shared-node-config.yaml"
 
   tasks:
-    - name: Ensure render directory exists
-      ansible.builtin.file:
-        path: "{{ omni_shared_render_dir }}"
-        state: directory
-        mode: "0700"
+    - name: Render and diff Omni configuration (requires omnictl auth)
+      when: not (ansible_check_mode | bool)
+      block:
+        - name: Ensure render directory exists
+          ansible.builtin.file:
+            path: "{{ omni_shared_render_dir }}"
+            state: directory
+            mode: "0700"
 
-    - name: Render inventory node list for UUID discovery
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/templates/k8s-shared-nodes.json.j2"
-        dest: "{{ omni_shared_nodes_json }}"
-        mode: "0600"
+        - name: Render inventory node list for UUID discovery
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/templates/k8s-shared-nodes.json.j2"
+            dest: "{{ omni_shared_nodes_json }}"
+            mode: "0600"
 
-    - name: Discover Omni machine UUIDs by hostname or MAC
-      ansible.builtin.command:
-        cmd: >-
-          {{ ansible_playbook_python | default('python3') }}
-          {{ playbook_dir }}/files/discover_omni_machines.py
-          --nodes {{ omni_shared_nodes_json }}
-          --cluster {{ omni_cluster_name }}
-      register: omni_shared_discovery
-      changed_when: false
+        - name: Discover Omni machine UUIDs by hostname or MAC
+          ansible.builtin.command:
+            cmd: >-
+              {{ ansible_playbook_python | default('python3') }}
+              {{ playbook_dir }}/files/discover_omni_machines.py
+              --nodes {{ omni_shared_nodes_json }}
+              --cluster {{ omni_cluster_name }}
+          register: omni_shared_discovery
+          changed_when: false
 
-    - name: Parse discovery result
-      ansible.builtin.set_fact:
-        omni_shared_uuid_by_name: "{{ (omni_shared_discovery.stdout | from_json).uuid_by_name }}"
-        omni_shared_unmatched: "{{ (omni_shared_discovery.stdout | from_json).unmatched }}"
-        omni_shared_ambiguous: "{{ (omni_shared_discovery.stdout | from_json).ambiguous }}"
-        omni_shared_unknown: "{{ (omni_shared_discovery.stdout | from_json).unknown }}"
+        - name: Parse discovery result
+          ansible.builtin.set_fact:
+            omni_shared_uuid_by_name: "{{ (omni_shared_discovery.stdout | from_json).uuid_by_name }}"
+            omni_shared_unmatched: "{{ (omni_shared_discovery.stdout | from_json).unmatched }}"
+            omni_shared_ambiguous: "{{ (omni_shared_discovery.stdout | from_json).ambiguous }}"
+            omni_shared_unknown: "{{ (omni_shared_discovery.stdout | from_json).unknown }}"
 
-    - name: Assert every inventory node maps to exactly one Omni machine
-      ansible.builtin.assert:
-        that:
-          - omni_shared_unmatched | length == 0
-          - omni_shared_ambiguous | length == 0
-        fail_msg: >-
-          Unmatched: {{ omni_shared_unmatched }} ; ambiguous: {{ omni_shared_ambiguous }}.
-          Vérifier les hostnames/MAC dans Omni avant de relancer.
+        - name: Assert every inventory node maps to exactly one Omni machine
+          ansible.builtin.assert:
+            that:
+              - omni_shared_unmatched | length == 0
+              - omni_shared_ambiguous | length == 0
+            fail_msg: >-
+              Unmatched: {{ omni_shared_unmatched }} ; ambiguous: {{ omni_shared_ambiguous }}.
+              Vérifier les hostnames/MAC dans Omni avant de relancer.
 
-    - name: Show Omni machines in the cluster that are not in the inventory
-      ansible.builtin.debug:
-        msg: "Machines Omni non inventoriées dans {{ omni_cluster_name }} : {{ omni_shared_unknown }}"
-      when: omni_shared_unknown | length > 0
+        - name: Show Omni machines in the cluster that are not in the inventory
+          ansible.builtin.debug:
+            msg: "Machines Omni non inventoriées dans {{ omni_cluster_name }} : {{ omni_shared_unknown }}"
+          when: omni_shared_unknown | length > 0
 
-    - name: Render cluster template manifest
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/templates/k8s-shared-cluster.yaml.j2"
-        dest: "{{ omni_shared_cluster_manifest }}"
-        mode: "0640"
+        - name: Render cluster template manifest
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/templates/k8s-shared-cluster.yaml.j2"
+            dest: "{{ omni_shared_cluster_manifest }}"
+            mode: "0640"
 
-    - name: Render per-node ConfigPatches manifest
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/templates/k8s-shared-node-config.yaml.j2"
-        dest: "{{ omni_shared_node_manifest }}"
-        mode: "0640"
+        - name: Render per-node ConfigPatches manifest
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/templates/k8s-shared-node-config.yaml.j2"
+            dest: "{{ omni_shared_node_manifest }}"
+            mode: "0640"
 
-    - name: Show cluster template diff (read-only)
-      ansible.builtin.command:
-        cmd: omnictl cluster template diff -f {{ omni_shared_cluster_manifest }}
-      register: omni_shared_cluster_diff
-      changed_when: false
-      failed_when: false
+        - name: Show cluster template diff (read-only)
+          ansible.builtin.command:
+            cmd: omnictl cluster template diff -f {{ omni_shared_cluster_manifest }}
+          register: omni_shared_cluster_diff
+          changed_when: false
+          failed_when: false
 
-    - name: Display cluster template diff
-      ansible.builtin.debug:
-        var: omni_shared_cluster_diff.stdout_lines
+        - name: Display cluster template diff
+          ansible.builtin.debug:
+            var: omni_shared_cluster_diff.stdout_lines
 
-    - name: Show ConfigPatches diff (read-only)
-      ansible.builtin.command:
-        cmd: >-
-          {{ ansible_playbook_python | default('python3') }}
-          {{ playbook_dir }}/files/diff_omni_configpatches.py
-          --rendered {{ omni_shared_node_manifest }}
-      register: omni_shared_patches_diff
-      changed_when: false
-      failed_when: false
+        - name: Show ConfigPatches diff (read-only)
+          ansible.builtin.command:
+            cmd: >-
+              {{ ansible_playbook_python | default('python3') }}
+              {{ playbook_dir }}/files/diff_omni_configpatches.py
+              --rendered {{ omni_shared_node_manifest }}
+          register: omni_shared_patches_diff
+          changed_when: false
+          failed_when: false
 
-    - name: Display ConfigPatches diff
-      ansible.builtin.debug:
-        var: omni_shared_patches_diff.stdout_lines
+        - name: Display ConfigPatches diff
+          ansible.builtin.debug:
+            var: omni_shared_patches_diff.stdout_lines
 
-    - name: Apply cluster template to Omni (opt-in)
-      ansible.builtin.command:
-        cmd: omnictl cluster template sync -f {{ omni_shared_cluster_manifest }}
-      register: omni_shared_cluster_apply
-      changed_when: true
-      when: omni_apply | default(false) | bool
+        - name: Apply cluster template to Omni (opt-in)
+          ansible.builtin.command:
+            cmd: omnictl cluster template sync -f {{ omni_shared_cluster_manifest }}
+          register: omni_shared_cluster_apply
+          changed_when: true
+          when: omni_apply | default(false) | bool
 
-    - name: Apply ConfigPatches to Omni (opt-in)
-      ansible.builtin.command:
-        cmd: omnictl apply -f {{ omni_shared_node_manifest }}
-      register: omni_shared_patches_apply
-      changed_when: true
-      when: omni_apply | default(false) | bool
+        - name: Apply ConfigPatches to Omni (opt-in)
+          ansible.builtin.command:
+            cmd: omnictl apply -f {{ omni_shared_node_manifest }}
+          register: omni_shared_patches_apply
+          changed_when: true
+          when: omni_apply | default(false) | bool
 
-    - name: Remind operator to verify cluster state after apply
+        - name: Remind operator to verify cluster state after apply
+          ansible.builtin.debug:
+            msg: >-
+              Manifests rendus dans {{ omni_shared_render_dir }}. Apply {{ 'EXÉCUTÉ' if omni_apply | default(false) | bool else 'NON EXÉCUTÉ (ajouter -e omni_apply=true)' }}.
+              Vérifier : omnictl cluster status {{ omni_cluster_name }} ; omnictl get configpatches -o yaml.
+
+    - name: Skip Omni operations in check mode
       ansible.builtin.debug:
         msg: >-
-          Manifests rendus dans {{ omni_shared_render_dir }}. Apply {{ 'EXÉCUTÉ' if omni_apply | default(false) | bool else 'NON EXÉCUTÉ (ajouter -e omni_apply=true)' }}.
-          Vérifier : omnictl cluster status {{ omni_cluster_name }} ; omnictl get configpatches -o yaml.
+          Mode --check : aucune découverte Omni ni génération de manifest
+          (runner CI sans auth Omni). Le lint valide le templating.
+      when: ansible_check_mode | bool

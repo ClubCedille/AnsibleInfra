@@ -12,14 +12,25 @@
 #    plus besoin du `delete high-availability vrrp group X disable` manuel du runbook §4)
 #
 # Les playbooks individuels restent lançables seuls (ex. juste 80_firewall.yaml).
-- import_playbook: 00_hostname.yaml
-- import_playbook: 10_interfaces.yaml
-- import_playbook: 20_ha_vrrp.yaml
-- import_playbook: 30_routing.yaml
-- import_playbook: 40_ospf.yaml
-- import_playbook: 50_syslog.yaml
-- import_playbook: 60_dhcp.yaml
-- import_playbook: 70_nat.yaml
-- import_playbook: 80_firewall.yaml
-- import_playbook: 90_vpn.yaml
-- import_playbook: 99_checks.yaml
+- name: Import 00_hostname
+  ansible.builtin.import_playbook: 00_hostname.yaml
+- name: Import 10_interfaces
+  ansible.builtin.import_playbook: 10_interfaces.yaml
+- name: Import 20_ha_vrrp
+  ansible.builtin.import_playbook: 20_ha_vrrp.yaml
+- name: Import 30_routing
+  ansible.builtin.import_playbook: 30_routing.yaml
+- name: Import 40_ospf
+  ansible.builtin.import_playbook: 40_ospf.yaml
+- name: Import 50_syslog
+  ansible.builtin.import_playbook: 50_syslog.yaml
+- name: Import 60_dhcp
+  ansible.builtin.import_playbook: 60_dhcp.yaml
+- name: Import 70_nat
+  ansible.builtin.import_playbook: 70_nat.yaml
+- name: Import 80_firewall
+  ansible.builtin.import_playbook: 80_firewall.yaml
+- name: Import 90_vpn
+  ansible.builtin.import_playbook: 90_vpn.yaml
+- name: Import 99_checks
+  ansible.builtin.import_playbook: 99_checks.yaml
