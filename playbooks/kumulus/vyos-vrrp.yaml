@@ -74,10 +74,9 @@
         save: true
       when: ha.conntrack_sync.startup_resync | bool
 
----
-handlers:
-  - name: Verify HA status
-    vyos.vyos.vyos_command:
-      commands:
-        - show vrrp
-        - show conntrack-sync status
+  handlers:
+    - name: Verify HA status
+      vyos.vyos.vyos_command:
+        commands:
+          - show vrrp
+          - show conntrack-sync status
