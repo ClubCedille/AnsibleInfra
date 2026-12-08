@@ -117,18 +117,15 @@ gh variable set OMNI_ENDPOINT --repo ClubCedille/AnsibleInfra \
 omnictl serviceaccount renew ansible-infra-sa --ttl 8760h
 ```
 
-Appliquer la config Omni de k8s-shared (dry-run par défaut, aucun apply) :
+Appliquer la config Omni de k8s-shared : `make-targets` applique directement
+depuis `main` (`DRY_RUN=0`). Depuis une autre branche, le workflow force
+`DRY_RUN=1` (`--check`) et le playbook se contente d'afficher les diffs.
 
 ```bash
 gh workflow run make-targets.yml --repo ClubCedille/AnsibleInfra \
   -f target=omni/k8s-shared-node-config \
-  -f inventory=infra \
-  -f extra_vars='omni_apply=true'
+  -f inventory=infra
 ```
-
-Sans `extra_vars=omni_apply=true`, le playbook ne fait que rendre les manifests
-et afficher les diffs (`cluster template diff` + `diff_omni_configpatches.py`).
-Il doit tourner sur la branche `main` pour que `DRY_RUN=0`.
 
 ## Attribution des rôles SAML
 
