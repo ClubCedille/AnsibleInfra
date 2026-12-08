@@ -57,7 +57,7 @@
     - name: Configure conntrack-sync accepted protocols
       vyos.vyos.vyos_config:
         lines:
-          - "{{ 'set service conntrack-sync accept-protocol' + item }}"
+          - "{{ 'set service conntrack-sync accept-protocol ' + item }}"
         save: true
       loop: "{{ ha.conntrack_sync.protocols }}"
 
