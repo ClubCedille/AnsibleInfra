@@ -82,3 +82,42 @@ fw_main_ruleset:
         address: "{{ subnets.k8s }}"
       destination:
         address: "{{ subnets.wan }}"
+
+ha:
+  version: 2
+  master_refresh: 10
+  master_refresh_repeat: 3
+  master_repeat: 300
+  preempt_delay: 30
+  sync_group: sync
+  groups:
+    - name: wan
+      interface: eth0
+      vrid: 1
+      address:
+        - "{{ subnets.wan | ansible.utils.nthhost(220) }}/{{ subnets.wan | ansible.utils.ipaddr('prefix') }}"
+        - "{{ subnets.wan | ansible.utils.nthhost(221) }}/{{ subnets.wan | ansible.utils.ipaddr('prefix') }}"
+      description: "WAN VRRP group"
+    - name: mgmt
+      interface: eth1
+      vrid: 2
+      address:
+        - "{{ subnets.mgmt | ansible.utils.nthhost(1) }}/{{ subnets.mgmt | ansible.utils.ipaddr('prefix') }}"
+      description: "Management VRRP group"
+    - name: runners
+      interface: eth2
+      vrid: 3
+      address:
+        - "{{ subnets.runners | ansible.utils.nthhost(1) }}/{{ subnets.runners | ansible.utils.ipaddr('prefix') }}"
+      description: "Runners VRRP group"
+    - name: k8s
+      interface: eth3
+      vrid: 4
+      address:
+        - "{{ subnets.k8s | ansible.utils.nthhost(1) }}/{{ subnets.k8s | ansible.utils.ipaddr('prefix') }}"
+      description: "K8s VRRP group"
+  conntrack_sync:
+    protocols: [tcp, udp, icmp]
+    port: 3780
+    purge_timeout: 60
+    startup_resync: true
