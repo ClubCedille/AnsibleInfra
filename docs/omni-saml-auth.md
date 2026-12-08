@@ -81,51 +81,25 @@ ansible-vault encrypt_string --stdin-name omni_service_account_key
 
 ### Utilisation depuis GitHub Actions (cluster k8s-shared)
 
-Le cluster k8s-shared est géré par l'instance Omni **cloud**
-(`https://cedille.na-west-1.omni.siderolabs.io`, cf. `talos_omni_endpoint` dans
-`inventories/infra/group_vars/k8s_shared.yaml`), pas par l'Omni self-hébergé
-d'`omni.etsmtl.club` (celui-ci ne gère que k8s-poc).
+Instance Omni **cloud** (`talos_omni_endpoint` dans
+`inventories/infra/group_vars/k8s_shared.yaml`), pas l'Omni self-hébergé
+d'`omni.etsmtl.club`. `make-targets.yml` fournit aux cibles `omni/*` seulement :
 
-Le workflow `.github/workflows/make-targets.yml` exporte donc ces variables
-**uniquement pour les cibles `omni/*`** (le secret n'est pas exposé aux autres
-playbooks) :
-
-| Élément | Source | Valeur |
-| ------- | ------ | ------ |
-| `OMNI_ENDPOINT` | variable de repo `OMNI_ENDPOINT` | — (obligatoire pour les cibles `omni/*`) |
-| `OMNI_SERVICE_ACCOUNT_KEY` | secret `ANSIBLE_OMNI_SERVICE_ACCOUNT_KEY` | — (obligatoire pour les cibles `omni/*`) |
-| `omnictl` | téléchargé dans le job (absent des runners self-hosted) | `v1.14.0` |
-
-> `ansible-dry-run.yml` ne fournit ni le binaire ni la clé : un dry-run de PR
-> qui touche `playbooks/omni/*` échoue toujours (état antérieur, inchangé).
-
-La clé est le service account `ansible-infra-sa`, créé le 2026-12-08
-(TTL 8760h → expiration 2027-12-08, rôle `Admin` car `--use-user-role` vaut
-`true` par défaut). Pour un SA CI, préférer `--use-user-role=false --role
-Operator` : `Operator` suffit pour `omnictl apply` et `cluster template sync`,
-et ne permet pas de toucher aux utilisateurs/service accounts.
+- `OMNI_ENDPOINT` ← variable de repo `OMNI_ENDPOINT`
+- `OMNI_SERVICE_ACCOUNT_KEY` ← secret `ANSIBLE_OMNI_SERVICE_ACCOUNT_KEY`
+  (service account `ansible-infra-sa`)
+- `omnictl` v1.14.0, téléchargé dans le job (absent des runners self-hosted)
 
 ```bash
-# Enregistrer la clé (lue sur stdin, jamais dans l'historique shell)
-gh secret set ANSIBLE_OMNI_SERVICE_ACCOUNT_KEY --repo ClubCedille/AnsibleInfra
-
-# Endpoint de l'instance Omni cloud qui gère k8s-shared (pas un secret)
 gh variable set OMNI_ENDPOINT --repo ClubCedille/AnsibleInfra \
   --body 'https://cedille.na-west-1.omni.siderolabs.io:443/'
+gh secret set ANSIBLE_OMNI_SERVICE_ACCOUNT_KEY --repo ClubCedille/AnsibleInfra
 
-# Renouveler avant expiration : crée une clé supplémentaire pour le même SA
-omnictl serviceaccount renew ansible-infra-sa --ttl 8760h
-```
-
-Appliquer la config Omni de k8s-shared : `make-targets` applique directement
-depuis `main` (`DRY_RUN=0`). Depuis une autre branche, le workflow force
-`DRY_RUN=1` (`--check`) et le playbook se contente d'afficher les diffs.
-
-```bash
 gh workflow run make-targets.yml --repo ClubCedille/AnsibleInfra \
-  -f target=omni/k8s-shared-node-config \
-  -f inventory=infra
+  -f target=omni/k8s-shared-node-config -f inventory=infra
 ```
+
+`main` applique ; une autre branche force `DRY_RUN=1` (diff seul).
 
 ## Attribution des rôles SAML
 
