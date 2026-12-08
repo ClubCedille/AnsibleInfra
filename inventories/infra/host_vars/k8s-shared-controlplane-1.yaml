@@ -2,10 +2,10 @@
 vm_id: 1009001
 vm_name: k8s-shared-controlplane-1
 vm_proxmox_node: pve04
-vm_cpu_cores: 4
-vm_memory_mb: 8192
-# Usage réel mesuré via talosctl (pas pvesh) le 2026-08-16 : 40.3%, sous le seuil de 65%,
-# ne pas augmenter (décision opérateur, cf. notes.md section 2).
+# Cible revue le 2026-12-07 : 8 cores / 32GB pour les 5 CP (avant : 4c/8Go),
+# état live alors à 4c/32GiB. Les host_vars décrivent la cible, pas le réel.
+vm_cpu_cores: 8
+vm_memory_mb: 32768
 
 vm_nets:
   - bridge: vmbr1
@@ -16,3 +16,12 @@ vm_nets:
     mac: "BC:24:11:E8:16:6A"
     ip: 10.5.9.7
     netmask: 24
+
+# Config Omni (ConfigPatch 600-<uuid>), voir playbooks/omni/k8s-shared-node-config.yaml.
+# MAC résolue depuis vm_nets[vlan=500]. dhcp:false sans adresse : comportement live conservé.
+omni_node_labels:
+  etsmtl.club/external-network: "false"
+  etsmtl.club/internal-network: "true"
+omni_interfaces:
+  - vlan: 500
+    dhcp: false
