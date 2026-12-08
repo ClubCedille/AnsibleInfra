@@ -50,8 +50,8 @@
       vyos.vyos.vyos_config:
         lines:
           - "{{ 'set service conntrack-sync failover-mechanism vrrp sync-group ' + ha.sync_group }}"
-          - "{{ 'set service conntrack-sync interface ' + sync_iface + ' peer ' + peer_sync_ip }}"
-          - "{{ 'set service conntrack-sync interface ' + sync_iface + ' port ' + (ha.conntrack_sync.port | string) }}"
+          - "{{ 'set service conntrack-sync interface ' + ha.conntrack_sync.sync_interface + ' peer ' + ha_peer_sync_ip }}"
+          - "{{ 'set service conntrack-sync interface ' + ha.conntrack_sync.sync_interface + ' port ' + (ha.conntrack_sync.port | string) }}"
         save: true
 
     - name: Configure conntrack-sync accepted protocols

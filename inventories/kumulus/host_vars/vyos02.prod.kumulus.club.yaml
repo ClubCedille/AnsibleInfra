@@ -30,3 +30,4 @@ vm_nets:
     gateway:
 
 ha_priority: 100
+ha_peer_sync_ip: "{{ subnets.hasync | ansible.utils.nthhost(1) }}"
