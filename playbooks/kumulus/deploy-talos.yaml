@@ -1,0 +1,6 @@
+---
+- name: Deploy talos VMs
+  hosts: k8s
+  gather_facts: false
+  roles:
+    - cedille.proxmox.vm

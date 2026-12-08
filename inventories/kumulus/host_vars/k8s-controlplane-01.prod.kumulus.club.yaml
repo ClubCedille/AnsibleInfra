@@ -1,0 +1,13 @@
+---
+vm_id: 5202101
+vm_name: k8s-controlplane-01
+vm_proxmox_node: pve01 # TODO: changer quand on va déménager
+vm_net:
+  mac: "BC:24:11:F8:46:CA"
+  bridge: "K8s"
+  device: virtio
+  ip: "{{ subnets.k8s | ansible.utils.nthhost(121) }}"
+  gateway: "{{ subnets.k8s | ansible.utils.nthhost(1) }}"
+  netmask: "{{ subnets.k8s | ansible.utils.ipaddr('prefix') }}"
+  nameservers: "1.1.1.1"
+  search_domain: "kumulus.club"
