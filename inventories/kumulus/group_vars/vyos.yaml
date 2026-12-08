@@ -87,7 +87,7 @@ ha:
   version: 2
   master_refresh: 10
   master_refresh_repeat: 3
-  master_repeat: 300
+  master_repeat: 10
   preempt_delay: 30
   sync_group: sync
   groups:
