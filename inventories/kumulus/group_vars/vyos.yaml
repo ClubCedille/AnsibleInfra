@@ -15,7 +15,6 @@ vm_proxmox_api:
   host: 10.0.21.51 # TODO: changer quand on va déménager
 
 vm_name: "{{ inventory_hostname }}"
-vm_proxmox_node: "pve01"
 vm_cpu_type: "host"
 vm_cpu_cores: 4
 vm_memory_mb: 4096
