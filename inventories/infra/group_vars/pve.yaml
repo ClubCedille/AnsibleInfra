@@ -128,6 +128,10 @@ pve_vlans_desired:
     comment: "Kumulus k8s"
     netbox_name: "kumulus-k8s"
     netbox_prefix: "10.100.130.0/24"
+  - id: 199
+    comment: "Kumulus HA sync"
+    netbox_name: "kumulus-hasync"
+    netbox_prefix: "10.100.199.252/30"
   - id: 247
     comment: "WAN"
     netbox_name: "wan"

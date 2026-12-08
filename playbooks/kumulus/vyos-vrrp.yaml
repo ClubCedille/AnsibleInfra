@@ -1,0 +1,83 @@
+---
+- name: Configure VRRP
+  hosts: vyos
+  gather_facts: true
+  tasks:
+    - name: Configure VRRP global parameters
+      vyos.vyos.vyos_ha:
+        state: merged
+        config:
+          vrrp:
+            snmp: enabled
+            global_parameters:
+              version: "{{ ha.version | default(2) | string }}"
+              garp:
+                master_refresh: "{{ ha.master_refresh | int }}"
+                master_refresh_repeat: "{{ ha.master_refresh_repeat | int }}"
+                master_repeat: "{{ ha.master_repeat | int }}"
+      notify: Verify HA status
+
+    - name: Configure VRRP groups
+      vyos.vyos.vyos_ha:
+        state: merged
+        config:
+          vrrp:
+            groups:
+              - name: "{{ item.name }}"
+                interface: "{{ item.interface }}"
+                vrid: "{{ item.vrid | int }}"
+                address: "{{ item.address }}"
+                description: "{{ item.description }}"
+                priority: "{{ ha_priority | int }}"
+                preempt_delay: "{{ ha.preempt_delay | int }}"
+                disable: "{{ item.disable | default(false) }}"
+      loop: "{{ ha.groups }}"
+      loop_control:
+        label: "{{ item.name }} ({{ item.interface }} vrid {{ item.vrid }})"
+      notify: Verify HA status
+
+    - name: Configure VRRP sync-groups
+      vyos.vyos.vyos_ha:
+        state: merged
+        config:
+          vrrp:
+            sync_groups:
+              - name: "{{ ha.sync_group | default('sync') }}"
+                member: "{{ ha.groups | map(attribute='name') | list }}"
+      notify: Verify HA status
+
+    - name: Configure conntrack-sync failover
+      vyos.vyos.vyos_config:
+        lines:
+          - "{{ 'set service conntrack-sync failover-mechanism vrrp sync-group ' + ha.sync_group }}"
+          - "{{ 'set service conntrack-sync interface ' + sync_iface + ' peer ' + peer_sync_ip }}"
+          - "{{ 'set service conntrack-sync interface ' + sync_iface + ' port ' + (ha.conntrack_sync.port | string) }}"
+        save: true
+
+    - name: Configure conntrack-sync accepted protocols
+      vyos.vyos.vyos_config:
+        lines:
+          - "{{ 'set service conntrack-sync accept-protocol' + item }}"
+        save: true
+      loop: "{{ ha.conntrack_sync.protocols }}"
+
+    - name: Configure conntrack-sync purge protocol
+      vyos.vyos.vyos_config:
+        lines:
+          - "{{ 'set service conntrack-sync purge-timeout ' + (ha.conntrack_sync.purge_timeout | string) }}"
+        save: true
+
+    - name: Configure conntrack-sync startup resync
+      vyos.vyos.vyos_config:
+        lines:
+          - "set service conntrack-sync startup-resync"
+        save: true
+      when: ha.conntrack_sync.startup_resync | bool
+
+---
+handlers:
+  - name: Verify HA status
+    vyos.vyos.vyos_command:
+      commands:
+        - show vrrp
+        - show conntrack-sync status

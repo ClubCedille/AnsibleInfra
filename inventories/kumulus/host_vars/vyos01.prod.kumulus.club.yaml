@@ -23,3 +23,10 @@ vm_nets:
     ip: "{{ subnets.k8s | ansible.utils.nthhost(2) }}"
     netmask: "{{ subnets.k8s | ansible.utils.ipaddr('prefix') }}"
     gateway:
+  - bridge: "hasync"
+    mac: BC:24:11:C1:19:52
+    ip: "{{ subnets.hasync | ansible.utils.nthhost(1) }}"
+    netmask: "{{ subnets.hasync | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+
+ha_priority: 200
