@@ -3,9 +3,9 @@ name: k8s-shared
 labels:
   COMMUN: ""
 kubernetes:
-  version: v1.36.3
+  version: v1.36.4
 talos:
-  version: v1.13.7
+  version: v1.13.11
 features:
   enableWorkloadProxy: true
 patches:
@@ -28,6 +28,17 @@ patches:
                   - ip: 10.101.44.200
                     aliases:
                         - git.etsmtl.club
+  # k8s-shared runs several hundred applications; the default 2GiB etcd quota
+  # was reached (NOSPACE alarm) and blocked API writes. Keep headroom for the
+  # live dataset (~2.0GiB) and future growth.
+  - idOverride: 200-cluster-k8s-shared-etcd-quota
+    annotations:
+      name: etcd-quota
+    inline: |
+      cluster:
+          etcd:
+              extraArgs:
+                  quota-backend-bytes: "8589934592"
 ---
 kind: ControlPlane
 machineClass:
