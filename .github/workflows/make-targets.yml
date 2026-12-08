@@ -21,6 +21,10 @@ on:
         description: "Limiter aux hotes correspondants (optionnel, vide = tout le groupe)"
         required: false
         default: ""
+      extra_vars:
+        description: "Variables Ansible supplémentaires au format inline"
+        required: false
+        default: ""
 
 jobs:
   run-target:
@@ -132,6 +136,7 @@ jobs:
           TARGET: ${{ inputs.target }}
           INVENTORY_NAME: ${{ inputs.inventory }}
           LIMIT: ${{ inputs.limit }}
+          EXTRA_VARS: ${{ inputs.extra_vars }}
           HAS_VAULT_SECRET: ${{ secrets.ANSIBLE_VAULT_PASSWORD != '' }}
           # Cibles omni/* uniquement : omnictl lit ces deux variables.
           # Endpoint = variable de repo OMNI_ENDPOINT (instance cloud qui gère
@@ -145,7 +150,7 @@ jobs:
           if [ "$HAS_VAULT_SECRET" = "true" ]; then
             vault_args=(VAULT_PASSWORD_FILE="$RUNNER_TEMP/ansible_vault_pass")
           fi
-          make "$TARGET" inventory="inventories/${INVENTORY_NAME}/hosts.ini" DRY_RUN="$DRY_RUN" LIMIT="$LIMIT" "${vault_args[@]}"
+          make "$TARGET" inventory="inventories/${INVENTORY_NAME}/hosts.ini" DRY_RUN="$DRY_RUN" LIMIT="$LIMIT" extra_vars="$EXTRA_VARS" "${vault_args[@]} "
 
       - name: Clean up SSH deploy key
         if: always()
