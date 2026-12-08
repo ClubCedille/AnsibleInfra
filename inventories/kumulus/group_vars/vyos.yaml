@@ -121,3 +121,4 @@ ha:
     port: 3780
     purge_timeout: 60
     startup_resync: true
+    sync_interface: "eth4"
