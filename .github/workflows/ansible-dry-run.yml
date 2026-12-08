@@ -122,6 +122,20 @@ jobs:
           set -euo pipefail
           echo "targets=${{ steps.changed.outputs.targets || steps.manual.outputs.targets }}" >> "$GITHUB_OUTPUT"
 
+      # Les playbooks omni/* interrogent l'API Omni (omnictl) même en --check.
+      - name: Install omnictl (Omni targets only)
+        if: contains(steps.resolve.outputs.targets, 'omni/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL \
+            https://github.com/siderolabs/omni/releases/download/v1.14.0/omnictl-linux-amd64 \
+            -o "$RUNNER_TEMP/bin/omnictl"
+          chmod 0755 "$RUNNER_TEMP/bin/omnictl"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/omnictl" --version
+
       - name: Setup venv
         if: steps.resolve.outputs.targets != ''
         shell: bash
@@ -163,6 +177,9 @@ jobs:
           TARGETS: ${{ steps.resolve.outputs.targets }}
           HAS_VAULT_SECRET: ${{ secrets.ANSIBLE_VAULT_PASSWORD != '' }}
           INVENTORY_NAME: ${{ inputs.inventory || 'infra' }}
+          # Cibles omni/* uniquement : omnictl lit ces deux variables.
+          OMNI_ENDPOINT: ${{ contains(steps.resolve.outputs.targets, 'omni/') && vars.OMNI_ENDPOINT || '' }}
+          OMNI_SERVICE_ACCOUNT_KEY: ${{ contains(steps.resolve.outputs.targets, 'omni/') && secrets.ANSIBLE_OMNI_SERVICE_ACCOUNT_KEY || '' }}
         run: |
           set -euo pipefail
           vault_args=()

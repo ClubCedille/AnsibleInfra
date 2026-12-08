@@ -76,7 +76,30 @@ ansible-vault encrypt_string --stdin-name omni_service_account_key
 ```
 
 > `renew` ajoute une nouvelle clé sans révoquer l'ancienne — les deux coexistent
-> jusqu'à l'expiration. Il n'existe pas de commande pour révoquer une clé individuelle.
+> jusqu'à l'expiration. Il existe désormais `omnictl serviceaccount revoke-key`
+> pour révoquer une clé précise (ancienne clé compromise, par exemple).
+
+### Utilisation depuis GitHub Actions (cluster k8s-shared)
+
+Instance Omni **cloud** (`talos_omni_endpoint` dans
+`inventories/infra/group_vars/k8s_shared.yaml`), pas l'Omni self-hébergé
+d'`omni.etsmtl.club`. `make-targets.yml` fournit aux cibles `omni/*` seulement :
+
+- `OMNI_ENDPOINT` ← variable de repo `OMNI_ENDPOINT`
+- `OMNI_SERVICE_ACCOUNT_KEY` ← secret `ANSIBLE_OMNI_SERVICE_ACCOUNT_KEY`
+  (service account `ansible-infra-sa`)
+- `omnictl` v1.14.0, téléchargé dans le job (absent des runners self-hosted)
+
+```bash
+gh variable set OMNI_ENDPOINT --repo ClubCedille/AnsibleInfra \
+  --body 'https://cedille.na-west-1.omni.siderolabs.io:443/'
+gh secret set ANSIBLE_OMNI_SERVICE_ACCOUNT_KEY --repo ClubCedille/AnsibleInfra
+
+gh workflow run make-targets.yml --repo ClubCedille/AnsibleInfra \
+  -f target=omni/k8s-shared-node-config -f inventory=infra
+```
+
+`main` applique ; une autre branche force `DRY_RUN=1` (diff seul).
 
 ## Attribution des rôles SAML
 

@@ -5,11 +5,12 @@
 #
 # Les UUID machine sont découverts en live via omnictl (hostname puis MAC),
 # ils ne sont pas figés dans l'inventaire. Les manifests sont générés dans
-# /tmp/opencode ; RIEN n'est appliqué à Omni sans -e omni_apply=true.
+# /tmp/opencode puis appliqués à Omni, sauf en mode check (DRY_RUN=1), où seuls
+# les diffs sont affichés.
 #
 # Prérequis : omnictl authentifié pour le compte de service / l'opérateur.
-# Usage : make omni/k8s-shared-node-config
-#         make omni/k8s-shared-node-config EXTRA_VARS="omni_apply=true"
+# Usage : make omni/k8s-shared-node-config              # applique
+#         make omni/k8s-shared-node-config DRY_RUN=1    # diff seul (--check)
 - name: Render and diff Omni configuration for k8s-shared
   hosts: localhost
   gather_facts: false
@@ -31,12 +32,16 @@
         path: "{{ omni_shared_render_dir }}"
         state: directory
         mode: "0700"
+      # Étapes en lecture seule : elles doivent s'exécuter aussi en --check,
+      # sinon les manifests n'existent pas et les diffs sont impossibles.
+      check_mode: false
 
     - name: Render inventory node list for UUID discovery
       ansible.builtin.template:
         src: "{{ playbook_dir }}/templates/k8s-shared-nodes.json.j2"
         dest: "{{ omni_shared_nodes_json }}"
         mode: "0600"
+      check_mode: false
 
     - name: Discover Omni machine UUIDs by hostname or MAC
       ansible.builtin.command:
@@ -47,6 +52,7 @@
           --cluster {{ omni_cluster_name }}
       register: omni_shared_discovery
       changed_when: false
+      check_mode: false
 
     - name: Parse discovery result
       ansible.builtin.set_fact:
@@ -74,12 +80,14 @@
         src: "{{ playbook_dir }}/templates/k8s-shared-cluster.yaml.j2"
         dest: "{{ omni_shared_cluster_manifest }}"
         mode: "0640"
+      check_mode: false
 
     - name: Render per-node ConfigPatches manifest
       ansible.builtin.template:
         src: "{{ playbook_dir }}/templates/k8s-shared-node-config.yaml.j2"
         dest: "{{ omni_shared_node_manifest }}"
         mode: "0640"
+      check_mode: false
 
     - name: Show cluster template diff (read-only)
       ansible.builtin.command:
@@ -87,6 +95,7 @@
       register: omni_shared_cluster_diff
       changed_when: false
       failed_when: false
+      check_mode: false
 
     - name: Display cluster template diff
       ansible.builtin.debug:
@@ -101,27 +110,28 @@
       register: omni_shared_patches_diff
       changed_when: false
       failed_when: false
+      check_mode: false
 
     - name: Display ConfigPatches diff
       ansible.builtin.debug:
         var: omni_shared_patches_diff.stdout_lines
 
-    - name: Apply cluster template to Omni (opt-in)
+    - name: Apply cluster template to Omni
       ansible.builtin.command:
         cmd: omnictl cluster template sync -f {{ omni_shared_cluster_manifest }}
       register: omni_shared_cluster_apply
       changed_when: true
-      when: omni_apply | default(false) | bool
+      when: not ansible_check_mode
 
-    - name: Apply ConfigPatches to Omni (opt-in)
+    - name: Apply ConfigPatches to Omni
       ansible.builtin.command:
         cmd: omnictl apply -f {{ omni_shared_node_manifest }}
       register: omni_shared_patches_apply
       changed_when: true
-      when: omni_apply | default(false) | bool
+      when: not ansible_check_mode
 
     - name: Remind operator to verify cluster state after apply
       ansible.builtin.debug:
         msg: >-
-          Manifests rendus dans {{ omni_shared_render_dir }}. Apply {{ 'EXÉCUTÉ' if omni_apply | default(false) | bool else 'NON EXÉCUTÉ (ajouter -e omni_apply=true)' }}.
+          Manifests rendus dans {{ omni_shared_render_dir }}. Apply {{ 'EXÉCUTÉ' if not ansible_check_mode else 'NON EXÉCUTÉ (DRY_RUN=1)' }}.
           Vérifier : omnictl cluster status {{ omni_cluster_name }} ; omnictl get configpatches -o yaml.

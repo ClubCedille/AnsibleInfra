@@ -40,6 +40,22 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Les cibles omni/* pilotent l'API Omni via omnictl (get/apply/cluster
+      # template sync) ; il n'est pas installé sur les runners self-hosted.
+      # Binaire statique, version alignée sur l'instance Omni (~v1.14.0).
+      - name: Install omnictl (Omni targets only)
+        if: startsWith(inputs.target, 'omni/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL \
+            https://github.com/siderolabs/omni/releases/download/v1.14.0/omnictl-linux-amd64 \
+            -o "$RUNNER_TEMP/bin/omnictl"
+          chmod 0755 "$RUNNER_TEMP/bin/omnictl"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/omnictl" --version
+
       - name: Resolve execution mode
         shell: bash
         run: |
@@ -117,6 +133,12 @@ jobs:
           INVENTORY_NAME: ${{ inputs.inventory }}
           LIMIT: ${{ inputs.limit }}
           HAS_VAULT_SECRET: ${{ secrets.ANSIBLE_VAULT_PASSWORD != '' }}
+          # Cibles omni/* uniquement : omnictl lit ces deux variables.
+          # Endpoint = variable de repo OMNI_ENDPOINT (instance cloud qui gère
+          # k8s-shared, cf. talos_omni_endpoint dans k8s_shared.yaml) ; vide si
+          # la variable n'est pas définie, omnictl n'a alors aucun endpoint.
+          OMNI_ENDPOINT: ${{ startsWith(inputs.target, 'omni/') && vars.OMNI_ENDPOINT || '' }}
+          OMNI_SERVICE_ACCOUNT_KEY: ${{ startsWith(inputs.target, 'omni/') && secrets.ANSIBLE_OMNI_SERVICE_ACCOUNT_KEY || '' }}
         run: |
           set -euo pipefail
           vault_args=()
