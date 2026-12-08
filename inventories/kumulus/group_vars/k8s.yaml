@@ -1,0 +1,28 @@
+---
+vm_proxmox_api:
+  user: "root@pam"
+  password: !vault |
+    $ANSIBLE_VAULT;1.1;AES256
+    38616663323566326538653235663137303731356666336338303339616164366637373438663366
+    3664396432356165363735646236376238633331373332300a356532353031656264333035303939
+    61653665626562323564346563336463393633663231653063616566353961353434363338353531
+    6333623135383336610a343532623531353331643164353261666333663637643437383861373161
+    3564
+  host: 10.0.21.51 # TODO: changer quand on va déménager
+
+vm_disk_storage: "RBD_Common"
+vm_cloud_init_storage: "RBD_Common"
+vm_disk_image_path: "CephFS:import/talos-kumulus-nocloud-1.13.13-amd64.raw"
+vm_disk_format: raw
+
+vm_disk_size: 50G
+
+vm_pool: "Kumulus-Global"
+
+vm_user: "unused"
+vm_password: "unused"
+vm_sshkeys: "{{ ssh_pubkeys_string }}"
+
+vm_start_after_creation: true
+vm_onboot: true
+vm_delete_if_exists: false
