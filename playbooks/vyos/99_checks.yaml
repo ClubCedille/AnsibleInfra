@@ -6,7 +6,8 @@
   gather_facts: false
 
   tasks:
-    - import_tasks: includes/vyos_guards.yaml
+    - name: Guards — préconditions VyOS
+      ansible.builtin.import_tasks: includes/vyos_guards.yaml
 
     - name: Contrôles opérationnels après commit
       vyos.vyos.vyos_command:

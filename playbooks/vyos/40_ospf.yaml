@@ -10,8 +10,11 @@
   gather_facts: false
 
   tasks:
-    - block:
-        - import_tasks: includes/vyos_guards.yaml
+    - name: Bloc de configuration VyOS
+      when: vyos_ospf_enabled | bool
+      block:
+        - name: Guards — préconditions VyOS
+          ansible.builtin.import_tasks: includes/vyos_guards.yaml
 
         - name: OSPF — paramètres globaux, area 0, redistribution filtrée (vyos_ospfv2)
           vyos.vyos.vyos_ospfv2:
@@ -27,7 +30,7 @@
               redistribute:
                 - route_type: static
                   route_map: OSPF-EXPORT
-              log_adjacency_changes: enable
+              log_adjacency_changes: detail
 
         - name: OSPF — area 0 sur chaque interface peering (vyos_config, option absente du module)
           vyos.vyos.vyos_config:
@@ -115,4 +118,3 @@
               - address_families:
                   - afi: ipv4
                     routes: "{{ anchor_routes }}"
-      when: vyos_ospf_enabled | bool

@@ -28,6 +28,6 @@
         iface_type: vlan
         autostart: true
         mtu: 9216
-        address: "10.0.16.{{ (inventory_hostname | split('.') | first | regex_replace('^pve', '') | int) + 10 }}/24"
+        cidr: "10.0.16.{{ (inventory_hostname | split('.') | first | regex_replace('^pve', '') | int) + 10 }}/24"
         comments: "CEPH public - MTU 9216"
       when: inventory_hostname | split('.') | first | regex_replace('^pve', '') | int <= 8

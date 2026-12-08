@@ -9,8 +9,11 @@
   gather_facts: false
 
   tasks:
-    - block:
-        - import_tasks: includes/vyos_guards.yaml
+    - name: Bloc de configuration VyOS
+      when: vyos_dhcp_enabled | bool
+      block:
+        - name: Guards — préconditions VyOS
+          ansible.builtin.import_tasks: includes/vyos_guards.yaml
 
         - name: DHCP — ranges par réseau (vm_nets × vyos_services.dhcp.ranges)
           ansible.builtin.set_fact:
@@ -24,7 +27,7 @@
                     | map('regex_replace', '^', 'set service dhcp-server shared-network-name ' ~ item.name ~ ' subnet ' ~ subnet ~ ' option name-server ')
                     | list)
                   + ['set service dhcp-server shared-network-name ' ~ item.name ~ ' subnet ' ~ subnet
-                     ~ ' option domain-name ' ~ vyos_services.dhcp.domain_name]
+                     ~ ' option domain-name ' ~ vyos_services.dhcp.domain_name] }}
           loop: "{{ vm_nets }}"
           loop_control:
             label: "{{ item.name }}"
@@ -60,4 +63,3 @@
               - "set service dhcp-server high-availability remote {{ peer_sync_ip }}"
               - "set service dhcp-server high-availability status {{ 'primary' if vyos_node_index == 1 else 'secondary' }}"
             save: true
-      when: vyos_dhcp_enabled | bool

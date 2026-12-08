@@ -13,8 +13,11 @@
   gather_facts: false
 
   tasks:
-    - block:
-        - import_tasks: includes/vyos_guards.yaml
+    - name: Bloc de configuration VyOS
+      when: vyos_vpn_enabled | default(false) | bool
+      block:
+        - name: Guards — préconditions VyOS
+          ansible.builtin.import_tasks: includes/vyos_guards.yaml
 
         - name: "VPN — génération des lignes WireGuard (TODO : brancher sur variables vaultées)"
           ansible.builtin.debug:
@@ -35,7 +38,6 @@
               port {{ vyos_services.openvpn.listen_port }},
               endpoint {{ wan_vip }}, nouvelle CA (easy-rsa).
               cf. docs/vyos-migration/03-iac-et-adressage.md §4bis.
-      when: vyos_vpn_enabled | default(false) | bool
 
     # TODO — ex. structure des lignes (à valider en lab) :
     # - name: VPN — push WireGuard (vyos_config)

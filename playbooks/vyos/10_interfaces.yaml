@@ -9,7 +9,8 @@
   gather_facts: false
 
   tasks:
-    - import_tasks: includes/vyos_guards.yaml
+    - name: Guards — préconditions VyOS
+      ansible.builtin.import_tasks: includes/vyos_guards.yaml
 
     - name: Construire la liste des interfaces (attributs)
       ansible.builtin.set_fact:
