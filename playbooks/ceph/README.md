@@ -10,7 +10,7 @@ Un ConfigPatch Omni **par nœud** (17 nœuds : 9 k8s-shared dont `gpu-worker-0`,
 ## 0. `k8s-shared-gpu-worker-0` : VM sur pve01
 
 `k8s-shared-gpu-worker-0` est une **VM sur pve01** (`host_vars/k8s-shared-gpu-worker-0.yaml`,
-manifeste `playbooks/omni/k8s-shared-gpu-node.yaml` — son IP `10.194.24.101` est sur VLAN 2206,
+ConfigPatch générée par `playbooks/omni/k8s-shared-node-config.yaml` — son IP `10.194.24.101` est sur VLAN 2206,
 côté VM, pas sur l'hôte). Le hôte pve01 étant dans le groupe `pve`, le trunk et `vmbr1.16`
 sont déjà posés par `playbooks/network/update-vlans.yaml` (play 1). Il reste, par VM :
 
@@ -21,7 +21,7 @@ sont déjà posés par `playbooks/network/update-vlans.yaml` (play 1). Il reste,
 Le ConfigPatch matche sur le **MAC** de cette vif (`link.permanent_addr`) : l'alias s'attache
 au lien physique de la NIC VLAN 16, quelle que soit sa position dans la liste des vifs.
 
-## 1. ConfigPatch Omni par nœud (schéma VLAN 2206, cf. `playbooks/omni/k8s-shared-gpu-node.yaml`)
+## 1. ConfigPatch Omni par nœud (schéma VLAN 2206, cf. `playbooks/omni/templates/k8s-shared-node-config.yaml.j2`)
 
 ```yaml
 # playbooks/ceph/templates/ceph-vlan16-node.yaml.j2  (générer un manifeste par nœud)

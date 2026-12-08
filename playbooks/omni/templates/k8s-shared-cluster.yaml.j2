@@ -1,0 +1,52 @@
+# Managed by Ansible — do not edit manually.
+# Generated and applied by: make omni/k8s-shared-node-config
+# Live reference: omnictl cluster template export -c {{ omni_cluster_name }}
+---
+kind: Cluster
+name: {{ omni_cluster_name }}
+labels:
+  COMMUN: ""
+kubernetes:
+  version: {{ omni_kubernetes_version }}
+talos:
+  version: {{ omni_talos_version }}
+features:
+  enableWorkloadProxy: true
+patches:
+  - idOverride: 200-cluster-{{ omni_cluster_name }}-etcd-quota
+    annotations:
+      name: etcd-quota
+    inline: |
+      cluster:
+          etcd:
+              extraArgs:
+                  quota-backend-bytes: "{{ omni_etcd_quota_bytes }}"
+  - idOverride: 200-cluster-{{ omni_cluster_name }}-ipvs
+    annotations:
+      name: ipvs
+    inline: |
+      cluster:
+          proxy:
+              extraArgs:
+                  ipvs-strict-arp: "true"
+              mode: ipvs
+  - idOverride: 200-cluster-{{ omni_cluster_name }}-registry-hosts
+    annotations:
+      name: registry-hosts
+    inline: |
+      machine:
+          network:
+              extraHostEntries:
+                  - ip: {{ omni_registry_host.ip }}
+                    aliases:
+                        - {{ omni_registry_host.aliases | first }}
+---
+kind: ControlPlane
+machineClass:
+  name: {{ omni_cluster_name }}-controlplane
+  size: Unlimited
+---
+kind: Workers
+machineClass:
+  name: {{ omni_cluster_name }}-worker
+  size: Unlimited

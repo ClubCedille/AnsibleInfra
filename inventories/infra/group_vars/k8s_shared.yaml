@@ -3,6 +3,11 @@
 # into Ansible for VMs that already existed before this repo (AnsibleInfra#30).
 # Overrides par rôle dans k8s_shared_controlplanes/workers.yaml ; overrides par
 # node (vm_id, vm_name, vm_proxmox_node, cores/memory) dans host_vars.
+#
+# Cibles VM revues le 2026-12-07 (remplacent les tiers big/small de notes.md) :
+# CP 8c/32Go, workers génériques 24c/64Go. GPU et talos-vii-4j4 sont des cas à
+# part (valeurs dans leurs host_vars). Les host_vars décrivent la cible, pas
+# l'état live Omni du 2026-12-07 (CP 4c/32GiB, workers 24c/24GiB).
 
 # Réutilise le password vaulté de group_vars/pve.yaml (pas de copie locale) via
 # hostvars d'un host [pve] : les hosts k8s_shared ne sont pas membres de ce groupe.

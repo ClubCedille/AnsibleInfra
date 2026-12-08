@@ -1,0 +1,30 @@
+---
+# Machine Talos orpheline découverte dans Omni le 2026-12-07 : UUID
+# a90ba0e6-70dd-4c21-920e-48e57ad78956, label role=worker +
+# cluster-candidate=k8s-shared, hostname sans domaine, 32 cores, schematic
+# 0915e7d5e7641fa47d2fe5a448c95cb1c019df8e8485ff637436d10a839d4498
+# (différent de celui des autres nœuds k8s-shared).
+# vm_id / vm_proxmox_node inconnus : la VM n'apparaît ni sur le cluster PVE
+# 10.0.21.51 ni sur le PVE autonome 10.194.24.101. À renseigner quand
+# l'hôte sera identifié ; la ConfigPatch Omni, elle, peut déjà être générée.
+vm_name: talos-vii-4j4
+vm_id: null
+vm_proxmox_node: null
+vm_cpu_cores: 32
+vm_memory_mb: null
+
+vm_nets:
+  - bridge: vmbr1
+    vlan: 1009
+    mac: "BC:24:11:FA:1B:2B"
+    ip: 10.5.9.34
+    netmask: 24
+
+omni_node_domain: ""
+
+# Aucune ConfigPatch n'existe aujourd'hui pour cette machine : on ne devine
+# pas de labels métier, la ConfigPatch générée ne porte que hostname + NIC.
+omni_node_labels: {}
+omni_interfaces:
+  - vlan: 1009
+    dhcp: false

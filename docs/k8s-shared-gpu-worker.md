@@ -47,7 +47,8 @@ MetalLB en mode L2 :
 3. **VM `1009018`** : `net1` hotplugée,
    `virtio=BC:24:11:22:06:51,bridge=vmbr1,tag=2206` (aucun reboot nécessaire).
 4. **Talos** (ConfigPatch Omni, appliqué à chaud) : alias `vlan2206` par MAC,
-   **aucune IP sur `ens19`** — `10.194.24.51` est le VIP du service
+   adresse **`10.194.24.60/24`** sur `ens19` (état live 2026-12-07, adopté dans
+   le template). `10.194.24.51` est le VIP du service
    `omniroute-external` déployé dans `k8s-shared` (#835), qui cible ce même
    nœud via le label `cedille.club/internal-service=omniroute`. La policy
    routing reste nécessaire, mais elle cible **uniquement les VIP** : une
@@ -71,7 +72,7 @@ MetalLB en mode L2 :
 Vérification :
 
 ```bash
-# Aucune IP v4 sur ens19 (seulement le link-local) :
+# Adresse 10.194.24.60/24 sur ens19 (alias vlan2206) :
 talosctl -n 10.5.9.99 get addresses | grep ens19
 # Règles /32 des VIP -> table 220 et routes de cette table :
 talosctl -n 10.5.9.99 get routingrules
@@ -93,10 +94,13 @@ scp /tmp/opencode/talos-gpu/k8s-shared-gpu-*.iso \
   root@10.194.24.101:/var/lib/vz/template/iso/talos-1.13.11-k8s-shared-gpu-amd64.iso
 ```
 
-Le manifeste Omni (ConfigPatch + MachineLabel) est conservé dans
-`playbooks/omni/k8s-shared-gpu-node.yaml` et les données VM dans
-`inventories/infra/host_vars/k8s-shared-gpu-worker-0.yaml`. Le preset Omni
-`k8s-shared-gpu` reste créé côté Omni pour régénérer l'ISO si nécessaire.
+La ConfigPatch Omni de ce nœud (et le MachineLabel associé) est désormais
+**générée** par `playbooks/omni/k8s-shared-node-config.yaml` depuis le template
+`playbooks/omni/templates/k8s-shared-node-config.yaml.j2` et les données
+`inventories/infra/host_vars/k8s-shared-gpu-worker-0.yaml` (UUID découvert en
+live). L'ancien manifeste figé `playbooks/omni/k8s-shared-gpu-node.yaml` a été
+supprimé. Le preset Omni `k8s-shared-gpu` reste créé côté Omni pour régénérer
+l'ISO si nécessaire.
 
 ### Vérification
 

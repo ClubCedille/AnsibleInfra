@@ -5,8 +5,10 @@
 vm_id: 1009004
 vm_name: k8s-shared-controlplane-4
 vm_proxmox_node: pve01
-vm_cpu_cores: 4
-vm_memory_mb: 8192
+# Cible revue le 2026-12-07 : 8 cores / 32GB pour les 5 CP (avant : 4c/8Go),
+# état live alors à 4c/32GiB. Les host_vars décrivent la cible, pas le réel.
+vm_cpu_cores: 8
+vm_memory_mb: 32768
 
 vm_nets:
   - bridge: vmbr1
@@ -17,3 +19,12 @@ vm_nets:
     mac: "BC:24:11:00:46:03"
     ip: 10.5.9.17
     netmask: 24
+
+# Config Omni (ConfigPatch 600-<uuid>), voir playbooks/omni/k8s-shared-node-config.yaml.
+# MAC résolue depuis vm_nets[vlan=500]. dhcp:false sans adresse : comportement live conservé.
+omni_node_labels:
+  etsmtl.club/external-network: "false"
+  etsmtl.club/internal-network: "true"
+omni_interfaces:
+  - vlan: 500
+    dhcp: false

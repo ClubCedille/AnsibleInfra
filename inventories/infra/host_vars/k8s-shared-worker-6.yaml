@@ -4,9 +4,10 @@
 vm_id: 1009016
 vm_name: k8s-shared-worker-6
 vm_proxmox_node: pve05
-# pve05 = tier "small" (93GiB/56 cores) → cible 16 cores / 24GB.
-vm_cpu_cores: 16
-vm_memory_mb: 24576
+# Cible commune aux workers génériques (décision 2026-12-07) : 24 cores / 64GB.
+# Anciennement 16c/24GB (tier small) ; état live Omni : 24c/24GiB.
+vm_cpu_cores: 24
+vm_memory_mb: 65536
 
 vm_nets:
   - bridge: vmbr1
@@ -20,3 +21,17 @@ vm_nets:
   - bridge: vmbr1
     vlan: 247
     mac: "BC:24:11:0D:1F:1A"
+
+# Config Omni (ConfigPatch 600-<uuid>), voir playbooks/omni/k8s-shared-node-config.yaml.
+# MACs résolues depuis vm_nets (VLAN 500 + 247). dhcp:false sans adresse :
+# l'IP Talos vient de la config de base Omni (comportement live conservé).
+omni_node_labels:
+  etsmtl.club/external-network: "true"
+  etsmtl.club/internal-network: "true"
+omni_interfaces:
+  - vlan: 500
+    dhcp: false
+  - vlan: 247
+    dhcp: false
+    routes:
+      - network: 142.137.247.0/24

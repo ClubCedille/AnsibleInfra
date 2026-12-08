@@ -2,7 +2,8 @@
 vm_id: 1009011
 vm_name: k8s-shared-worker-1
 vm_proxmox_node: pve02
-# pve02 = tier "big" (1.2TiB/88 cores) → cible 24 cores / 64GB (RAM déjà à la cible).
+# Cible commune aux workers génériques (décision 2026-12-07) : 24 cores / 64GB.
+# État live Omni à cette date : 24c/24GiB → resize à prévoir.
 vm_cpu_cores: 24
 vm_memory_mb: 65536
 
@@ -19,4 +20,19 @@ vm_nets:
     netmask: 24
   - bridge: vmbr1
     vlan: 247
-    mac: "BC:24:11:02:73:19"
+    mac: "BC:24:11:02:06:A1"   # corrigé le 2026-12-07 : MAC réellement sélectionnée en live
+                               # (attention : identique au 2e MAC de sandbox-worker-2)
+
+# Config Omni (ConfigPatch 600-<uuid>), voir playbooks/omni/k8s-shared-node-config.yaml.
+# MACs résolues depuis vm_nets (VLAN 500 + 247). dhcp:false sans adresse :
+# l'IP Talos vient de la config de base Omni (comportement live conservé).
+omni_node_labels:
+  etsmtl.club/external-network: "true"
+  etsmtl.club/internal-network: "true"
+omni_interfaces:
+  - vlan: 500
+    dhcp: false
+  - vlan: 247
+    dhcp: false
+    routes:
+      - network: 142.137.247.0/24

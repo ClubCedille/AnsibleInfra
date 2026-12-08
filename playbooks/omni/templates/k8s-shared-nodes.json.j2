@@ -1,0 +1,11 @@
+{# Node list consumed by discover_omni_machines.py — generated from the inventory. #}
+[
+{% for name in omni_shared_node_names %}
+{% set hv = hostvars[name] %}
+  {
+    "name": {{ hv.vm_name | to_json }},
+    "role": "{{ 'controlplane' if name in groups['k8s_shared_controlplanes'] else 'worker' }}",
+    "macs": {{ (hv.vm_nets | map(attribute='mac') | list) | to_json }}
+  }{% if not loop.last %},{% endif %}
+{% endfor %}
+]

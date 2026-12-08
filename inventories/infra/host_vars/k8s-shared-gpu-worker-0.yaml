@@ -21,14 +21,14 @@ vm_nets:
     ip: 10.5.9.99
     netmask: 24
   # VLAN 2206 (réseau ETS 10.194.24.0/24) : exposition des services GPU via
-  # MetalLB L2Advertisement. Pas d'IP sur cette interface : 10.194.24.51 est
-  # le VIP du service omniroute-external (k8s-shared #835). Pas de route par
-  # défaut globale non plus : chaque VIP MetalLB (.51, .70-.79) a une règle
-  # source /32 vers la table 220 (cf. playbooks/omni/k8s-shared-gpu-node.yaml
-  # et docs/k8s-shared-gpu-worker.md).
+  # MetalLB L2Advertisement. L'adresse .60/24 est bien présente sur cette vif
+  # en live (état Omni 2026-12-07) ; les VIP MetalLB (.51, .70-.79) restent
+  # servies par des règles source /32 vers la table 220, pas par cette adresse.
   - bridge: vmbr1
     vlan: 2206
     mac: "BC:24:11:22:06:51"
+    ip: 10.194.24.60
+    netmask: 24
 
 # Image Talos 1.13.11 générée par Omni (preset "k8s-shared-gpu"), extensions :
 # siderolabs/amdgpu, siderolabs/amd-ucode, siderolabs/intel-ucode,
@@ -39,4 +39,33 @@ vm_talos_iso_filename: "talos-1.13.11-k8s-shared-gpu-amd64.iso"
 # Pas de VLAN public 247 sur l'hôte B.
 vm_net_public_vlan: null
 
-omni_machine_uuid: "73f92437-0f8f-433e-bf50-d8173e803e4f"
+# Config Omni (ConfigPatch 600-<uuid>), générée par
+# playbooks/omni/k8s-shared-node-config.yaml. L'UUID est découvert en live,
+# il n'est plus figé ici.
+omni_node_labels:
+  etsmtl.club/external-network: "false"
+  etsmtl.club/internal-network: "true"
+  etsmtl.club/vlan2206: "true"
+  etsmtl.club/gpu: "amd"
+  gpu: "amd"
+  amd.com/gpu: "true"
+omni_kubelet:
+  node_ip_valid_subnets:
+    - 10.5.9.0/24
+  extra_args:
+    register-with-taints: "gpu=amd:NoSchedule,amd.com/gpu=true:NoSchedule"
+omni_interfaces:
+  - vlan: 1009
+    dhcp: false
+    addresses:
+      - 10.5.9.99/24
+    routes:
+      - network: 0.0.0.0/0
+        gateway: 10.5.9.1
+omni_gpu:
+  alias: vlan2206
+  alias_mac: "bc:24:11:22:06:51"
+  link_address: 10.194.24.60/24
+  vlan_network: 10.194.24.0/24
+  vlan_gateway: 10.194.24.1
+  route_table: "220"

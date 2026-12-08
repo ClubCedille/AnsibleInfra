@@ -1,0 +1,34 @@
+---
+# Paramètres Omni communs aux nœuds dont la ConfigPatch est templatée par
+# playbooks/omni/k8s-shared-node-config.yaml : les 5 CP + 8 workers de
+# [k8s_shared], le worker GPU (PVE autonome) et talos-vii-4j4 (machine
+# orpheline inventoriée). Ce groupe est volontairement distinct de
+# [k8s_shared] pour ne pas élargir le périmètre des playbooks de maintenance
+# (cordon/update) au GPU et à l'orphelin.
+omni_cluster_name: "k8s-shared"
+omni_node_domain: "etsmtl.club"
+omni_patch_prefix: "600"
+
+# Aligné sur la PR AnsibleInfra #136 / état live Omni (2026-12-07).
+omni_talos_version: "v1.13.11"
+omni_kubernetes_version: "v1.36.4"
+omni_etcd_quota_bytes: "8589934592"
+omni_registry_host:
+  ip: 10.101.44.200
+  aliases:
+    - git.etsmtl.club
+
+# VIP MetalLB sortant par le VLAN 2206 du worker GPU (règles source /32,
+# priorités 100-110 dans la ConfigPatch).
+omni_gpu_vip_ips:
+  - 10.194.24.51
+  - 10.194.24.70
+  - 10.194.24.71
+  - 10.194.24.72
+  - 10.194.24.73
+  - 10.194.24.74
+  - 10.194.24.75
+  - 10.194.24.76
+  - 10.194.24.77
+  - 10.194.24.78
+  - 10.194.24.79
