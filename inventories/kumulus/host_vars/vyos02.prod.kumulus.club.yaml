@@ -1,4 +1,6 @@
 ---
+vm_proxmox_node: "pve06" # TODO: À modifier quand on va déménager; Node arbitraire
+
 vm_id: 5201201
 
 vm_nets:
