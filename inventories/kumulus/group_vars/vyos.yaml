@@ -57,6 +57,11 @@ nat_source_rules_applied:
     outbound_interface: "eth0"
     translation_ip: "{{ subnets.wan | ansible.utils.nthhost(221) }}"
     subnet: "{{ subnets.k8s }}"
+  - id: 1030
+    description: "Hairpin NAT for k8s to reach k8s ingress via public IP"
+    outbound_interface: "eth3"
+    translation_ip: "{{ subnets.k8s | ansible.utils.nthhost(1) }}"
+    subnet: "{{ subnets.k8s }}"
 
 nat_destination_rules_applied:
   - id: 1020
