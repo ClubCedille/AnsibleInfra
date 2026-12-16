@@ -1,0 +1,17 @@
+---
+# Switches IOS / IOS-XE de management (mgmt-02, mgmt-03, et l'entrée legacy .21).
+# ansible_connection / ansible_network_cli_ssh_type sont hérités de group_vars/switches.yaml.
+ansible_network_os: ios
+ansible_user: admin_mgmt
+ansible_ssh_private_key_file: "~/.ssh/id_rsa_switch"
+
+# Les algorithmes legacy sont déjà gérés nativement par le paramiko 2.8.1 pin du
+# venv : diffie-hellman-group14-sha1, aes*-cbc, hmac-sha1, ssh-rsa. L'option
+# ansible_paramiko_use_rsa_sha2_algorithms (netcommon) permet de retirer les
+# variantes rsa-sha2 si un equipement n'offre que ssh-rsa ; inutile ici.
+#
+# Limite connue : mgmt-03 (.15, SSH-1.99 Cisco) repond USERAUTH_INFO_REQUEST
+# (paquet 60) pendant l'authentification par cle. paramiko 2.8/3.5 refusent
+# ("Illegal info request from server") et libssh2 bloque ; seul OpenSSH
+# s'authentifie correctement. Ce host reste donc inventorie mais non pilotable
+# via network_cli tant que ce contournement n'est pas resolu.

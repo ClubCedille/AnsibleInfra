@@ -77,6 +77,10 @@ pve_vlans_desired:
     comment: "LAN management"
     netbox_name: "lan-management"
     netbox_prefix: "10.0.21.0/24"
+  - id: 23
+    comment: "Cedille"
+    # Trunks mgmt-03 Gi0/10-12 (natif 21, allowed 21,23) et liens
+    # mgmt-03 <-> mgmt-02 <-> top-sw1 : voir playbooks/cisco-config/README.md.
   - id: 30
     comment: "Deploiement Day 0 - Switches"
     netbox_ignore: true # hors périmètre IPAM
