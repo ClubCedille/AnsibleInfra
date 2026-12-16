@@ -129,21 +129,25 @@ graph TD
 
 ### 4.2 État des trunks
 
-| Équipement | Interface                   | Natif | VLANs autorisés        | STP (VLAN 1009)               |
-| ---------- | --------------------------- | ----- | ---------------------- | ----------------------------- |
-| core01     | `Po100` (vers top-sw1)      | 1     | 1-4094                 | Forwarding (1001-1010 inclus) |
-| top-sw1    | `Po7` (vers core01)         | 1     | 1-4094                 | Forwarding                    |
-| top-sw1    | `Po100` (vers mgmt-02)      | 21    | 21,1009,2206           | Forwarding                    |
-| top-sw1    | `Po5`                       | 1     | 66-69,247,1009,2206    | Forwarding                    |
-| mgmt-02    | `Po5` (vers top-sw1)        | 21    | 21,23,66-69,247,1009,2206 | Forwarding                  |
-| mgmt-02    | `Gi1/0/37` (vers mgmt-03)   | 21    | 21,23,1009,2206        | Forwarding                    |
-| mgmt-03    | `Gi0/48` (vers mgmt-02)     | 21    | 21,23,1009,2206        | Root FWD                      |
-| mgmt-03    | `Gi0/26` (vers nouveau PVE) | 21    | 21,23,1009,2206        | Desg FWD                      |
-| mgmt-03    | `Gi0/10-12` (vers nouveaux devices) | 21 | 21,23                 | Desg FWD                      |
+| Équipement | Interface                   | Natif | VLANs autorisés | STP (VLAN 1009)               |
+| ---------- | --------------------------- | ----- | --------------- | ----------------------------- |
+| core01     | `Po100` (vers top-sw1)      | 1     | 1-4094          | Forwarding (1001-1010 inclus) |
+| top-sw1    | `Po7` (vers core01)         | 1     | 1-4094          | Forwarding                    |
+| top-sw1    | `Po100` (vers mgmt-02)      | 21    | 1-4094          | Forwarding                    |
+| top-sw1    | `Po5`                       | 1     | 1-4094          | Forwarding                    |
+| mgmt-02    | `Po5` (vers top-sw1)        | 21    | 1-4094          | Forwarding                    |
+| mgmt-02    | `Gi1/0/37` (vers mgmt-03)   | 21    | 1-4094          | Forwarding                    |
+| mgmt-03    | `Gi0/48` (vers mgmt-02)     | 21    | 1-4094          | Root FWD                      |
+| mgmt-03    | `Gi0/26` (vers nouveau PVE) | 21    | 1-4094          | Desg FWD                      |
+| mgmt-03    | `Gi0/10-12` (vers nouveaux devices) | 21 | 1-4094       | Desg FWD                      |
 
-> Sur les liens mgmt, le VLAN 21 reste **natif/non tagué** : la connectivité de
-> management ne dépend pas des VLANs tagués ajoutés. Les uplinks NX-OS ↔ NX-OS ont un
-> natif VLAN 1 (cohérent des deux côtés).
+> **Depuis le 2026-12-16, tous les trunks des 4 switches sont en `allow all`
+> (`1-4094` / `switchport trunk allowed vlan all`).** Conséquence : un VLAN créé dans
+> la base passe automatiquement sur tous les liens, sans modification de trunk.
+> Le VLAN 21 reste **natif/non tagué** sur les liens mgmt, et les uplinks NX-OS ↔ NX-OS
+> ont un natif VLAN 1 (cohérent des deux côtés). Le prix est la perte du pruning :
+> VLAN 15/16 (CEPH, MTU 9216), 247 (WAN), 66-69 (event), 2206 (ÉTS), 2250/2354 (WLC)
+> circulent désormais partout où le VLAN existe. À surveiller en cas de boucle L2.
 
 ### 4.3 Nouveau Proxmox (hors cluster de production)
 
@@ -172,8 +176,9 @@ Le VLAN 2206 a été créé manuellement sur mgmt-02/mgmt-03 et ajouté au trunk
 que tout changement CLI doit être reporté dans la source Ansible. mgmt-02/mgmt-03
 sont maintenant dans l'inventaire (`ios`), mais seul mgmt-02 est pilotable via
 `network_cli` (voir §6) ; les changements sur mgmt-03 restent à faire en CLI et à
-documenter ici. Le VLAN 23 a été propagé le 2026-12-16 sur `Gi0/10-12`, `Gi0/26`,
-`Gi0/48`, `Gi1/0/37` et `mgmt-02 Po5`, et ajouté à `pve_vlans_desired`.
+documenter ici. Le VLAN 23 a été propagé le 2026-12-16 et ajouté à `pve_vlans_desired`. Comme tous
+les trunks sont désormais en `allow all` (§4.2), il passe aussi par `top-sw1 Po100`,
+qui ne l'autorisait pas auparavant.
 
 ---
 
