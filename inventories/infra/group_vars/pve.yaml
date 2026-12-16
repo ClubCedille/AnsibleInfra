@@ -78,7 +78,9 @@ pve_vlans_desired:
     netbox_name: "lan-management"
     netbox_prefix: "10.0.21.0/24"
   - id: 23
-    comment: "Cedille"
+    comment: "Isolated"
+    netbox_name: "isolated"
+    netbox_prefix: "10.0.23.0/24"
     # Trunks mgmt-03 Gi0/10-12 (natif 21) et liens mgmt-03 <-> mgmt-02 <->
     # top-sw1 : tous en allow all depuis 2026-12-16, voir
     # playbooks/cisco-config/README.md §4.2.
