@@ -1,0 +1,11 @@
+---
+
+- name: Provision Omni VM on Proxmox
+  hosts: minecraft
+  gather_facts: false
+  become: false
+  module_defaults:
+    group/community.proxmox.proxmox:
+      validate_certs: false
+  roles:
+    - cedille.proxmox.vm
