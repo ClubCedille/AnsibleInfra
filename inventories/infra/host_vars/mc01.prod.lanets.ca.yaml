@@ -20,7 +20,7 @@ vm_cloud_init_storage: rbd-data
 
 vm_pool: "Lan_ETS-Staging"
 
-vm_disk_image_path: /var/lib/vz/template/iso/noble-server-cloudimg-amd64.img
+vm_disk_image_path: CephFS:import/noble-server-cloudimg-amd64.qcow2
 vm_disk_size: 50G
 vm_disk_format: raw
 
