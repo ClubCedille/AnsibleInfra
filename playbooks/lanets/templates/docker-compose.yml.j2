@@ -12,7 +12,7 @@ services:
       TYPE: "PAPER"
       VERSION: "{{ minecraft_version }}"
       MEMORY: "{{ minecraft_memory }}"
-      MODRINTH_PROJECTS: "screamingbedwars"
+      MODRINTH_PROJECTS: "{{ minecraft_plugins | join(',') }}"
       OPS: "{{ minecraft_ops }}"
       MOTD: "BedWars"
     volumes:

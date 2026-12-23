@@ -59,3 +59,12 @@ minecraft_version: "26.1.2"
 minecraft_memory: 4G
 minecraft_port: 25565
 minecraft_ops: "Papier_Russe"
+minecraft_plugins:
+  - screamingbedwars # Basics for bedwars server
+  - multiverse-core # Creates worlds for bedwars games
+  - luckperms # Permission management
+  - worldedit # Just to make building easier
+  - worldguard # Protection for the lobby
+# Other options, maybe try with the other ones before complicating things
+#   - libertybans # Mute/ban/manage people
+#   - simple-voice-chat # adds voice chat (Consider moderation before putting this in), 24454 udp needs to be enabled if you use this
