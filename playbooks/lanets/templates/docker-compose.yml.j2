@@ -1,0 +1,19 @@
+services:
+  minecraft:
+    image: "{{ minecraft_image }}"
+    container_name: minecraft
+    restart: unless-stopped
+    tty: true
+    stdin_open: true
+    ports:
+      - "{{ minecraft_port }}:25565"
+    environment:
+      EULA: "TRUE"   # accepts the Minecraft EULA
+      TYPE: "PAPER"
+      VERSION: "{{ minecraft_version }}"
+      MEMORY: "{{ minecraft_memory }}"
+      MODRINTH_PROJECTS: "screamingbedwars"
+      OPS: "{{ minecraft_ops }}"
+      MOTD: "BedWars"
+    volumes:
+      - "{{ minecraft_deploy_dir }}/data:/data"
