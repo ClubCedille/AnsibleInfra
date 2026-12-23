@@ -4,7 +4,7 @@
 # Usage : make minecraft-server-bedwars
 
 - name: Provision Omni VM on Proxmox
-  hosts: minecraft
+  hosts: minecraft-bedwars
   gather_facts: false
   become: false
   module_defaults:
@@ -13,8 +13,8 @@
   roles:
     - cedille.proxmox.vm
 
-- name: Install Docker and deploy Omni
-  hosts: minecraft
+- name: Set up Docker compose
+  hosts: minecraft-bedwars
   gather_facts: true
   become: true
   vars:
