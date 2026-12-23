@@ -74,6 +74,10 @@ github_runner_groups_desired:
     visibility: "all"
     allows_public_repositories: false
 
+# Le groupe "open-tofu" est géré par Terraform dans Plateforme-Cedille
+# (terraform/github/runner_groups.tf), avec une restriction aux workflows
+# autorisés. Il doit exister avant de lancer ce playbook.
+
 # Jeton admin (registration-token + runner-groups API), jamais utilisé par un
 # runner. Scope admin:org requis : manage_runners:org seul ne suffit pas (testé 2026-09-17).
 github_runner_admin_token: !vault |
