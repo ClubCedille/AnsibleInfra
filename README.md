@@ -112,6 +112,7 @@ quatre grandes catégories :
 | `cedille/vyos/nat.yaml`                                                           | Configure les règles NAT (SNAT / DNAT) VyOS                                          | `vyos`                                    |
 | `cedille/vyos/rules.yaml`                                                         | Configure le ruleset firewall principal VyOS                                        | `vyos`                                    |
 | `cedille/vyos/vrrp.yaml`                                                          | Configure VRRP, sync-groups et conntrack-sync (HA VyOS)                             | `vyos`                                    |
+| `cedille/proxmox/sdn.yaml`                                                        | Gère la zone/vnets/subnets SDN Proxmox depuis le catalogue `networks.yaml`         | `pve01.prod.etsmtl.club`                  |
 | **cisco-config/**                                                                 |                                                                                      |                                           |
 | `cisco-config/deployment.yaml`                                                    | Config Day-1 des switches événement (trunk VLAN, ports access, AAA)                  | `switches_event`                          |
 | `cisco-config/snmp.yaml`                                                          | SNMP v2c read-only pour le scraping Prometheus (section IOS commentée, bug upstream) | `ios`, `nxos`                             |
@@ -233,6 +234,7 @@ make cedille/dns/zones           # met à jour séparément les zones DNS
 make cedille/vyos/nat            # règles NAT VyOS
 make cedille/vyos/rules          # règles firewall VyOS
 make cedille/vyos/vrrp           # HA / VRRP VyOS
+make cedille/proxmox/sdn         # zone/vnets/subnets SDN Proxmox
 ```
 
 Forcer un inventaire explicitement (prioritaire sur la déduction automatique).
