@@ -33,7 +33,7 @@ networks:
     dns:
       reverse: true
     pve_sdn:
-      name: cnetservices
+      name: cnetsrv
       alias: Cedille Netservices
       tag: 48
   cephpublic:
@@ -41,7 +41,7 @@ networks:
     dns:
       reverse: true
     pve_sdn:
-      name: ccephpublic
+      name: ccephpub
       alias: Cedille Ceph Public
       tag: 16
   hasync:
