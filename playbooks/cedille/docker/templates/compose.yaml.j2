@@ -48,7 +48,7 @@ services:
       - "{{ pdns_dns_port }}:53/tcp"
       - "{{ pdns_dns_port }}:53/udp"
     command:
-      - --forward-zones={% for zone in pdns_authoritative_zones %}{{ zone }}=pdns:{{ pdns_auth_port }}{% if not loop.last %},{% endif %}{% endfor %}
+      - --forward-zones={{ pdns_authoritative_zones | map('regex_replace', '$', '=pdns:' ~ pdns_auth_port) | join(',') }}
       - --forward-zones-recurse=.={{ pdns_upstream_resolvers | join(';') }}
       - --allow-from={{ pdns_recursor_allow_from }}
       - --dnssec={{ pdns_recursor_dnssec }}

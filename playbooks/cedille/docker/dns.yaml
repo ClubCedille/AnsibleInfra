@@ -9,6 +9,9 @@
   serial: 1  # Évite de couper ns1 et ns2 simultanément lors d'un bump de version
 
   pre_tasks:
+    - name: Préparer les zones directes, inverses et autoritatives
+      ansible.builtin.import_tasks: "{{ playbook_dir }}/../dns/prepare-zone-data.yaml"
+
     - name: Vérifier que les secrets propres à l'hôte sont définis
       ansible.builtin.assert:
         that:
