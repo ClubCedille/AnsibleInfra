@@ -1,0 +1,99 @@
+---
+# Déploie la paire PowerDNS (Auth + Recursor) + PostgreSQL en Docker Compose.
+# Hôtes : dns
+# Usage : make cedille/docker/dns
+
+- name: Déployer la paire PowerDNS + PostgreSQL en Docker Compose
+  hosts: dns
+  become: true
+  serial: 1  # Évite de couper ns1 et ns2 simultanément lors d'un bump de version
+
+  pre_tasks:
+    - name: Préparer les zones directes, inverses et autoritatives
+      ansible.builtin.import_tasks: "{{ playbook_dir }}/../dns/tasks/prepare-zone-data.yaml"
+
+    - name: Vérifier que les secrets propres à l'hôte sont définis
+      ansible.builtin.assert:
+        that:
+          - pdns_db_password is defined
+          - pdns_db_password | length > 0
+          - pdns_api_key is defined
+          - pdns_api_key | length > 0
+        fail_msg: >-
+          Définissez pdns_db_password et pdns_api_key (via ansible-vault
+          encrypt_string) dans les host_vars de {{ inventory_hostname }}.
+
+    - name: Désactiver le stub listener de systemd-resolved
+      ansible.builtin.lineinfile:
+        path: /etc/systemd/resolved.conf
+        regexp: '^#?DNSStubListener='
+        line: 'DNSStubListener=no'
+      notify: Restart systemd-resolved
+
+    # Sans cela, /etc/resolv.conf continue de pointer vers 127.0.0.53 une fois
+    # le stub désactivé, et l'hôte perd sa résolution DNS (apt, pulls Docker…).
+    - name: Pointer /etc/resolv.conf vers les resolveurs réels de systemd-resolved
+      ansible.builtin.file:
+        src: /run/systemd/resolve/resolv.conf
+        dest: /etc/resolv.conf
+        state: link
+        force: true
+
+    - name: Appliquer le restart de systemd-resolved avant de démarrer PowerDNS
+      ansible.builtin.meta: flush_handlers
+
+    - name: Créer le répertoire de déploiement
+      ansible.builtin.file:
+        path: "{{ pdns_deploy_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Créer le répertoire des fichiers de zone
+      ansible.builtin.file:
+        path: "{{ pdns_deploy_dir }}/zones"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Copier le schéma SQL PostgreSQL PowerDNS
+      ansible.builtin.copy:
+        src: files/schema.pgsql.sql
+        dest: "{{ pdns_deploy_dir }}/schema.pgsql.sql"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Générer la configuration Auth (partagée avec pdnsutil)
+      ansible.builtin.template:
+        src: templates/pdns.conf.j2
+        dest: "{{ pdns_deploy_dir }}/pdns.conf"
+        owner: root
+        group: root
+        mode: "0600"
+      register: pdns_config_file
+      notify: Recreate PowerDNS after config change
+
+  roles:
+    - cedille.docker.install
+
+  post_tasks:
+    - name: Restreindre les permissions du compose (secrets DB + API key)
+      ansible.builtin.file:
+        path: "{{ install_docker_compose_file_path }}"
+        mode: "0600"
+
+  handlers:
+    - name: Restart systemd-resolved
+      ansible.builtin.service:
+        name: systemd-resolved
+        state: restarted
+
+    - name: Recreate PowerDNS after config change
+      ansible.builtin.command:
+        cmd: docker compose up -d --force-recreate pdns
+        chdir: "{{ pdns_deploy_dir }}"
+      when: pdns_config_file is changed
+      changed_when: true

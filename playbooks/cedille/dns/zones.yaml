@@ -1,0 +1,59 @@
+---
+# Génère les zones privées Cedille depuis l'inventaire + les records manuels,
+# puis charge uniquement les fichiers modifiés dans PowerDNS Authoritative.
+# Prérequis : la stack de playbooks/cedille/docker/dns.yaml est en cours.
+# Hôtes : dns
+# Usage : make cedille/dns/zones
+
+- name: Mettre à jour les zones DNS privées Cedille
+  hosts: dns
+  gather_facts: false
+  become: true
+  serial: 1
+
+  pre_tasks:
+    - name: Préparer les zones directes, inverses et autoritatives
+      ansible.builtin.import_tasks: "{{ playbook_dir }}/tasks/prepare-zone-data.yaml"
+
+  tasks:
+    - name: Créer le répertoire des zones
+      ansible.builtin.file:
+        path: "{{ pdns_deploy_dir }}/zones"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Générer les fichiers de zone depuis l'inventaire et les records manuels
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../docker/templates/pdns-zone.j2"
+        dest: "{{ pdns_deploy_dir }}/zones/{{ item.name }}.zone"
+        owner: root
+        group: root
+        mode: "0640"
+      loop: "{{ pdns_zones }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: pdns_zone_files
+      notify: Charger atomiquement les zones modifiées dans PowerDNS
+
+  handlers:
+    - name: Charger atomiquement les zones modifiées dans PowerDNS
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - exec
+          - -T
+          - pdns
+          - pdnsutil
+          - zone
+          - load
+          - "{{ item.item.name }}."
+          - "/zones/{{ item.item.name }}.zone"
+        chdir: "{{ pdns_deploy_dir }}"
+      loop: "{{ pdns_zone_files.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: item.changed
+      changed_when: true

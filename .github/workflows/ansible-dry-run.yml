@@ -21,7 +21,7 @@ on:
         description: "Cible make à dry-run (ex: network/github-runners)"
         required: true
       inventory:
-        description: "Inventory (infra, lanets ou summercamp)"
+        description: "Inventaire à forcer (infra, lanets, summercamp, kumulus, vyos, cedille)"
         required: true
         default: "infra"
         type: choice
@@ -29,6 +29,9 @@ on:
           - infra
           - lanets
           - summercamp
+          - kumulus
+          - vyos
+          - cedille
 
 concurrency:
   group: ansible-dry-run-${{ github.event.pull_request.number || github.run_id }}
@@ -146,16 +149,25 @@ jobs:
         shell: bash
         run: make galaxy-install
 
-      - name: Write vault password file
-        if: steps.resolve.outputs.targets != '' && env.HAS_VAULT_SECRET == 'true'
+      - name: Write vault password files
+        if: >-
+          steps.resolve.outputs.targets != '' &&
+          (env.HAS_VAULT_SECRET == 'true' || env.HAS_CEDILLE_VAULT_SECRET == 'true')
         shell: bash
         env:
           HAS_VAULT_SECRET: ${{ secrets.ANSIBLE_VAULT_PASSWORD != '' }}
+          HAS_CEDILLE_VAULT_SECRET: ${{ secrets.ANSIBLE_CEDILLE_VAULT_PASSWORD != '' }}
           VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+          CEDILLE_VAULT_PASSWORD: ${{ secrets.ANSIBLE_CEDILLE_VAULT_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
-          printf '%s' "$VAULT_PASSWORD" > "$RUNNER_TEMP/ansible_vault_pass"
+          if [ "$HAS_VAULT_SECRET" = "true" ]; then
+            printf '%s' "$VAULT_PASSWORD" > "$RUNNER_TEMP/ansible_vault_pass"
+          fi
+          if [ "$HAS_CEDILLE_VAULT_SECRET" = "true" ]; then
+            printf '%s' "$CEDILLE_VAULT_PASSWORD" > "$RUNNER_TEMP/ansible_cedille_vault_pass"
+          fi
 
       - name: Write SSH deploy key
         if: steps.resolve.outputs.targets != '' && env.HAS_SSH_KEY == 'true'
@@ -176,22 +188,48 @@ jobs:
         env:
           TARGETS: ${{ steps.resolve.outputs.targets }}
           HAS_VAULT_SECRET: ${{ secrets.ANSIBLE_VAULT_PASSWORD != '' }}
+          HAS_CEDILLE_VAULT_SECRET: ${{ secrets.ANSIBLE_CEDILLE_VAULT_PASSWORD != '' }}
           INVENTORY_NAME: ${{ inputs.inventory || 'infra' }}
           # Cibles omni/* uniquement : omnictl lit ces deux variables.
           OMNI_ENDPOINT: ${{ contains(steps.resolve.outputs.targets, 'omni/') && vars.OMNI_ENDPOINT || '' }}
           OMNI_SERVICE_ACCOUNT_KEY: ${{ contains(steps.resolve.outputs.targets, 'omni/') && secrets.ANSIBLE_OMNI_SERVICE_ACCOUNT_KEY || '' }}
         run: |
           set -euo pipefail
-          vault_args=()
-          if [ "$HAS_VAULT_SECRET" = "true" ]; then
-            vault_args=(VAULT_PASSWORD_FILE="$RUNNER_TEMP/ansible_vault_pass")
+
+          # Sur PR, laisser le Makefile déduire l'inventaire de chaque cible
+          # (cedille/* -> inventories/cedille, kumulus/* -> inventories/kumulus…).
+          # Forcer inventory_name=infra faisait ne matcher aucun hôte pour les
+          # playbooks propres à un autre inventaire (et risquait d'en cibler un
+          # homonyme de l'infra, ex. jumpbox).
+          inventory_args=()
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            inventory_args=(inventory_name="$INVENTORY_NAME")
           fi
 
           IFS=',' read -ra targets <<< "$TARGETS"
           status=0
           for t in "${targets[@]}"; do
+            # L'inventaire Cedille utilise son propre mot de passe vault.
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              use_cedille_vault=false
+              if [ "$INVENTORY_NAME" = "cedille" ]; then
+                use_cedille_vault=true
+              fi
+            else
+              case "$t" in
+                cedille/*) use_cedille_vault=true ;;
+                *) use_cedille_vault=false ;;
+              esac
+            fi
+            vault_args=()
+            if [ "$use_cedille_vault" = "true" ] && [ "$HAS_CEDILLE_VAULT_SECRET" = "true" ]; then
+              vault_args=(VAULT_PASSWORD_FILE="$RUNNER_TEMP/ansible_cedille_vault_pass")
+            elif [ "$HAS_VAULT_SECRET" = "true" ]; then
+              vault_args=(VAULT_PASSWORD_FILE="$RUNNER_TEMP/ansible_vault_pass")
+            fi
+
             echo "::group::make $t DRY_RUN=1"
-            if ! make "$t" DRY_RUN=1 inventory_name="$INVENTORY_NAME" "${vault_args[@]}"; then
+            if ! make "$t" DRY_RUN=1 "${inventory_args[@]}" "${vault_args[@]}"; then
               status=1
             fi
             echo "::endgroup::"
@@ -203,10 +241,10 @@ jobs:
         shell: bash
         run: echo "Aucun playbook modifié par cette PR — rien à dry-run."
 
-      - name: Clean up vault password file
+      - name: Clean up vault password files
         if: always()
         shell: bash
-        run: rm -f "$RUNNER_TEMP/ansible_vault_pass"
+        run: rm -f "$RUNNER_TEMP/ansible_vault_pass" "$RUNNER_TEMP/ansible_cedille_vault_pass"
 
       - name: Clean up SSH deploy key
         if: always()

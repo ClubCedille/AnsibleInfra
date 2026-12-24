@@ -1,0 +1,6 @@
+---
+- name: Deploy DNS VMs
+  hosts: dns
+  gather_facts: false
+  roles:
+    - cedille.proxmox.vm

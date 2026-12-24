@@ -1,0 +1,85 @@
+---
+# Objets SDN Proxmox de la zone Cedille, dérivés du catalogue réseau
+# (inventories/cedille/group_vars/all/networks.yaml) : une zone VLAN sur vmbr1,
+# un vnet par réseau portant pve_sdn, et un subnet par vnet (passerelle .1,
+# sauf hasync, lien /30 de sync HA sans passerelle).
+# Les adresses IP des VM restent déclarées dans les inventaires Ansible.
+#
+# Authentification par token API (vm_proxmox_api dans group_vars/all/pve_auth.yaml).
+# En DRY_RUN=1, le rôle lit l'état courant et rapporte les écarts sans rien modifier.
+#
+# Usage :
+#   make cedille/proxmox/sdn
+#   make cedille/proxmox/sdn DRY_RUN=1
+
+- name: Manage Cedille SDN zone, vnets and subnets
+  hosts: pve01.prod.etsmtl.club
+  gather_facts: false
+  connection: local
+  become: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+    sdn_proxmox_api:
+      host: "{{ vm_proxmox_api.host.split(':')[0] }}"
+      port: "{{ (vm_proxmox_api.host.split(':')[1] | default(8006)) | int }}"
+      api_token_id: "{{ vm_proxmox_api.api_token_id }}"
+      api_token_secret: "{{ vm_proxmox_api.api_token_secret }}"
+      validate_certs: "{{ vm_proxmox_api.validate_certs | default(false) }}"
+    sdn_zones:
+      - zone: "{{ pve_sdn_zone }}"
+        type: vlan
+        bridge: vmbr1
+        ipam: pve
+        mtu: 1500
+        state: present
+    # Lien /30 point-à-point de sync HA : aucune passerelle à annoncer en IPAM.
+    cedille_sdn_no_gateway:
+      - hasync
+  module_defaults:
+    group/community.proxmox.proxmox:
+      validate_certs: false
+  pre_tasks:
+    - name: Vérifier la configuration de l'API Proxmox
+      ansible.builtin.assert:
+        that:
+          - vm_proxmox_api.host is defined and vm_proxmox_api.host | length > 0
+          - vm_proxmox_api.api_token_id is defined and vm_proxmox_api.api_token_id | length > 0
+          - vm_proxmox_api.api_token_secret is defined and vm_proxmox_api.api_token_secret | length > 0
+          - pve_sdn_zone is defined and pve_sdn_zone | length > 0
+          - networks is defined and networks is mapping
+        fail_msg: "vm_proxmox_api (token) et le catalogue networks sont requis."
+
+    - name: Dériver les vnets et subnets SDN du catalogue réseau
+      ansible.builtin.set_fact:
+        sdn_vnets: >-
+          {{ sdn_vnets | default([]) + [{
+               'vnet': item.value.pve_sdn.name,
+               'zone': pve_sdn_zone,
+               'tag': item.value.pve_sdn.tag,
+               'alias': item.value.pve_sdn.alias,
+               'state': 'present'
+             }] }}
+        sdn_subnets: >-
+          {{ sdn_subnets | default([]) + [{
+               'subnet': item.value.cidr,
+               'vnet': item.value.pve_sdn.name,
+               'zone': pve_sdn_zone,
+               'snat': false,
+               'state': 'present'
+             } | combine({'gateway': (item.value.cidr | ansible.utils.nthhost(1))}
+                         if item.key not in cedille_sdn_no_gateway else {})] }}
+      loop: "{{ networks | dict2items }}"
+      when: item.value.pve_sdn is defined
+      loop_control:
+        label: "{{ item.key }} ({{ item.value.pve_sdn.name }})"
+
+    - name: Vérifier l'unicité des noms et des tags SDN
+      ansible.builtin.assert:
+        that:
+          - sdn_vnets | length > 0
+          - (sdn_vnets | map(attribute='vnet') | list | unique | length) == (sdn_vnets | length)
+          - (sdn_vnets | map(attribute='tag') | list | unique | length) == (sdn_vnets | length)
+        fail_msg: "Deux réseaux du catalogue partagent le même nom ou tag SDN."
+
+  roles:
+    - cedille.proxmox.sdn

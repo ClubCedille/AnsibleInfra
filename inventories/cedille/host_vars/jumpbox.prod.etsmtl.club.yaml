@@ -1,0 +1,37 @@
+---
+ansible_user: localadmin
+
+vm_id: 103101
+vm_name: "{{ inventory_hostname }}"
+vm_proxmox_node: "pve01"
+vm_cpu_type: "host"
+vm_cpu_cores: 4
+vm_memory_mb: 4096
+vm_disk_size: "15G"
+
+vm_net:
+  nameservers: "1.1.1.1,8.8.8.8"
+  search_domain: "prod.etsmtl.club"
+
+vm_nets:
+  - bridge: "vmbr1"
+    vlan: 247
+    mac: BC:24:11:B4:60:27
+    ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(109) }}"
+    netmask: "{{ networks['wan'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway: "{{ networks['wan'].cidr | ansible.utils.nthhost(1) }}"
+  - bridge: "vmbr1"
+    vlan: 21
+    mac: BC:24:11:76:D2:5D
+    ip: "{{ networks['management'].cidr | ansible.utils.nthhost(98) }}"
+    netmask: "{{ networks['management'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  - bridge: "vmbr1"
+    vlan: 16
+    mac: BC:24:11:BB:07:2C
+    ip: "{{ networks['cephpublic'].cidr | ansible.utils.nthhost(98) }}"
+    netmask: "{{ networks['cephpublic'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+
+vm_pool: "Cedille-Global"
+vm_disk_image_path: "CephFS:import/noble-server-cloudimg-amd64.qcow2"

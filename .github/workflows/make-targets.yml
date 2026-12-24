@@ -17,6 +17,8 @@ on:
           - lanets
           - summercamp
           - kumulus
+          - vyos
+          - cedille
       limit:
         description: "Limiter aux hotes correspondants (optionnel, vide = tout le groupe)"
         required: false
@@ -123,8 +125,16 @@ jobs:
         if: env.HAS_VAULT_SECRET == 'true'
         shell: bash
         env:
-          HAS_VAULT_SECRET: ${{ secrets.ANSIBLE_VAULT_PASSWORD != '' }}
-          VAULT_PASSWORD: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+          # L'inventaire Cedille a son propre vault password.
+          HAS_VAULT_SECRET: >-
+            ${{ inputs.inventory == 'cedille' &&
+                secrets.ANSIBLE_CEDILLE_VAULT_PASSWORD != '' ||
+                inputs.inventory != 'cedille' &&
+                secrets.ANSIBLE_VAULT_PASSWORD != '' }}
+          VAULT_PASSWORD: >-
+            ${{ inputs.inventory == 'cedille' &&
+                secrets.ANSIBLE_CEDILLE_VAULT_PASSWORD ||
+                secrets.ANSIBLE_VAULT_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
@@ -137,7 +147,11 @@ jobs:
           INVENTORY_NAME: ${{ inputs.inventory }}
           LIMIT: ${{ inputs.limit }}
           EXTRA_VARS: ${{ inputs.extra_vars }}
-          HAS_VAULT_SECRET: ${{ secrets.ANSIBLE_VAULT_PASSWORD != '' }}
+          HAS_VAULT_SECRET: >-
+            ${{ inputs.inventory == 'cedille' &&
+                secrets.ANSIBLE_CEDILLE_VAULT_PASSWORD != '' ||
+                inputs.inventory != 'cedille' &&
+                secrets.ANSIBLE_VAULT_PASSWORD != '' }}
           # Cibles omni/* uniquement : omnictl lit ces deux variables.
           # Endpoint = variable de repo OMNI_ENDPOINT (instance cloud qui gère
           # k8s-shared, cf. talos_omni_endpoint dans k8s_shared.yaml) ; vide si

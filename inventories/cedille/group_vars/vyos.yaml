@@ -1,0 +1,291 @@
+---
+ansible_connection: network_cli
+ansible_network_os: vyos
+ansible_user: localadmin
+ansible_python_interpreter: /usr/bin/python3
+
+vm_cpu_cores: 4
+vm_memory_mb: 4096
+vm_disk_size: "16G"
+
+vm_net:
+  nameservers: "1.1.1.1,8.8.8.8"
+  search_domain: "prod.etsmtl.club"
+
+vm_disk_image_path: "CephFS:import/vyos-1.5.1-S2-proxmox-amd64.qcow2"
+
+nat_source_rules_applied:
+  - id: 1000
+    description: "Allow management to access internet"
+    outbound_interface: "eth0"
+    translation_ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(140) }}"
+    subnet: "{{ networks['management'].cidr }}"
+  - id: 1010
+    description: "Allow runners to access internet"
+    outbound_interface: "eth0"
+    translation_ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(140) }}"
+    subnet: "{{ networks['ci-cd'].cidr }}"
+  - id: 1020
+    description: "Allow netservices to access internet"
+    outbound_interface: "eth0"
+    translation_ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(140) }}"
+    subnet: "{{ networks['netservices'].cidr }}"
+  - id: 1030
+    description: "Allow k8s-shared to access internet"
+    outbound_interface: "eth0"
+    translation_ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(140) }}"
+    subnet: "{{ networks['k8s-shared'].cidr }}"
+  - id: 1040
+    description: "Allow k8s-poc to access internet"
+    outbound_interface: "eth0"
+    translation_ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(140) }}"
+    subnet: "{{ networks['k8s-poc'].cidr }}"
+  - id: 1050
+    description: "Allow lan-users to access internet"
+    outbound_interface: "eth0"
+    translation_ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(140) }}"
+    subnet: "{{ networks['lan-users'].cidr }}"
+  - id: 1060
+    description: "Allow wlan-users to access internet"
+    outbound_interface: "eth0"
+    translation_ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(140) }}"
+    subnet: "{{ networks['wlan-users'].cidr }}"
+  - id: 1070
+    description: "Allow admin-users to access internet"
+    outbound_interface: "eth0"
+    translation_ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(140) }}"
+    subnet: "{{ networks['admin-users'].cidr }}"
+  - id: 1100
+    description: "NAT requests from lan-users to ets network"
+    outbound_interface: "eth12"
+    translation_ip: "{{ networks['ets'].cidr | ansible.utils.nthhost(250) }}"
+    subnet: "{{ networks['lan-users'].cidr }}"
+  - id: 1110
+    description: "NAT requests from wlan-users to ets network"
+    outbound_interface: "eth12"
+    translation_ip: "{{ networks['ets'].cidr | ansible.utils.nthhost(250) }}"
+    subnet: "{{ networks['wlan-users'].cidr }}"
+  - id: 1120
+    description: "NAT requests from admin-users to ets network"
+    outbound_interface: "eth12"
+    translation_ip: "{{ networks['ets'].cidr | ansible.utils.nthhost(250) }}"
+    subnet: "{{ networks['admin-users'].cidr }}"
+
+fw_main_ruleset:
+  name: main
+  description: "[ANSIBLE MANAGED] Main firewall ruleset"
+  default_action: drop
+  rules:
+    - number: 1000
+      action: accept
+      description: "Allow runners to access wan"
+      source:
+        address: "{{ networks['ci-cd'].cidr }}"
+      destination:
+        address: "{{ networks['wan'].cidr }}"
+    - number: 1010
+      action: accept
+      description: "Allow runners to access management"
+      source:
+        address: "{{ networks['ci-cd'].cidr }}"
+      destination:
+        address: "{{ networks['management'].cidr }}"
+    - number: 1020
+      action: accept
+      description: "Allow runners to access netservices"
+      source:
+        address: "{{ networks['ci-cd'].cidr }}"
+      destination:
+        address: "{{ networks['netservices'].cidr }}"
+    - number: 1030
+      action: accept
+      description: "Allow runners to access ets"
+      source:
+        address: "{{ networks['ci-cd'].cidr }}"
+      destination:
+        address: "{{ networks['ets'].cidr }}"
+    - number: 1100
+      action: accept
+      description: "Allow management to access wan"
+      source:
+        address: "{{ networks['management'].cidr }}"
+      destination:
+        address: "{{ networks['wan'].cidr }}"
+    - number: 1110
+      action: accept
+      description: "Allow netservices to access wan"
+      source:
+        address: "{{ networks['netservices'].cidr }}"
+      destination:
+        address: "{{ networks['wan'].cidr }}"
+    - number: 1120
+      action: accept
+      description: "Allow k8s-shared to access wan"
+      source:
+        address: "{{ networks['k8s-shared'].cidr }}"
+      destination:
+        address: "{{ networks['wan'].cidr }}"
+    - number: 1130
+      action: accept
+      description: "Allow k8s-poc to access wan"
+      source:
+        address: "{{ networks['k8s-poc'].cidr }}"
+      destination:
+        address: "{{ networks['wan'].cidr }}"
+    - number: 1140
+      action: accept
+      description: "Allow lan-users to access wan"
+      source:
+        address: "{{ networks['lan-users'].cidr }}"
+      destination:
+        address: "{{ networks['wan'].cidr }}"
+    - number: 1150
+      action: accept
+      description: "Allow wlan-users to access wan"
+      source:
+        address: "{{ networks['wlan-users'].cidr }}"
+      destination:
+        address: "{{ networks['wan'].cidr }}"
+    - number: 1200
+      action: accept
+      description: "Allow lan-users to access ets"
+      source:
+        address: "{{ networks['lan-users'].cidr }}"
+      destination:
+        address: "{{ networks['ets'].cidr }}"
+    - number: 1210
+      action: accept
+      description: "Allow wlan-users to access ets"
+      source:
+        address: "{{ networks['wlan-users'].cidr }}"
+      destination:
+        address: "{{ networks['ets'].cidr }}"
+    - number: 1300
+      action: accept
+      description: "Allow management to access netservices"
+      source:
+        address: "{{ networks['management'].cidr }}"
+      destination:
+        address: "{{ networks['netservices'].cidr }}"
+    - number: 1310
+      action: accept
+      description: "Allow ets to access netservices"
+      source:
+        address: "{{ networks['ets'].cidr }}"
+      destination:
+        address: "{{ networks['netservices'].cidr }}"
+    - number: 1320
+      action: accept
+      description: "Allow k8s-shared to access netservices"
+      source:
+        address: "{{ networks['k8s-shared'].cidr }}"
+      destination:
+        address: "{{ networks['netservices'].cidr }}"
+    - number: 1330
+      action: accept
+      description: "Allow k8s-poc to access netservices"
+      source:
+        address: "{{ networks['k8s-poc'].cidr }}"
+      destination:
+        address: "{{ networks['netservices'].cidr }}"
+    - number: 1340
+      action: accept
+      description: "Allow lan-users to access netservices"
+      source:
+        address: "{{ networks['lan-users'].cidr }}"
+      destination:
+        address: "{{ networks['netservices'].cidr }}"
+    - number: 1350
+      action: accept
+      description: "Allow wlan-users to access netservices"
+      source:
+        address: "{{ networks['wlan-users'].cidr }}"
+      destination:
+        address: "{{ networks['netservices'].cidr }}"
+
+ha:
+  version: 2
+  master_refresh: 10
+  master_refresh_repeat: 3
+  master_repeat: 10
+  preempt_delay: 30
+  sync_group: sync
+  groups:
+    - name: wan
+      interface: eth0
+      vrid: 1
+      address:
+        - "{{ networks['wan'].cidr | ansible.utils.nthhost(140) }}/{{ networks['wan'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "wan VRRP group"
+    - name: management
+      interface: eth1
+      vrid: 2
+      address:
+        - "{{ networks['management'].cidr | ansible.utils.nthhost(1) }}/{{ networks['management'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "management VRRP group"
+    - name: runners
+      interface: eth2
+      vrid: 3
+      address:
+        - "{{ networks['ci-cd'].cidr | ansible.utils.nthhost(1) }}/{{ networks['ci-cd'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "runners VRRP group"
+    - name: netservices
+      interface: eth3
+      vrid: 4
+      address:
+        - "{{ networks['netservices'].cidr | ansible.utils.nthhost(1) }}/{{ networks['netservices'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "netservices VRRP group"
+    - name: cephpublic
+      interface: eth4
+      vrid: 5
+      address:
+        - "{{ networks['cephpublic'].cidr | ansible.utils.nthhost(1) }}/{{ networks['cephpublic'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "cephpublic VRRP group"
+    - name: k8s-shared
+      interface: eth6
+      vrid: 6
+      address:
+        - "{{ networks['k8s-shared'].cidr | ansible.utils.nthhost(1) }}/{{ networks['k8s-shared'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "k8s-shared VRRP group"
+    - name: k8s-poc
+      interface: eth7
+      vrid: 7
+      address:
+        - "{{ networks['k8s-poc'].cidr | ansible.utils.nthhost(1) }}/{{ networks['k8s-poc'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "k8s-poc VRRP group"
+    - name: peer-eclipse
+      interface: eth8
+      vrid: 8
+      address:
+        - "{{ networks['peer-eclipse'].cidr | ansible.utils.nthhost(1) }}/{{ networks['peer-eclipse'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "peer-eclipse VRRP group"
+    - name: peer-externe-1
+      interface: eth9
+      vrid: 9
+      address:
+        - "{{ networks['peer-externe-1'].cidr | ansible.utils.nthhost(1) }}/{{ networks['peer-externe-1'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "peer-externe-1 VRRP group"
+    - name: peer-externe-2
+      interface: eth10
+      vrid: 10
+      address:
+        - "{{ networks['peer-externe-2'].cidr | ansible.utils.nthhost(1) }}/{{ networks['peer-externe-2'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "peer-externe-2 VRRP group"
+    - name: peer-externe-3
+      interface: eth11
+      vrid: 11
+      address:
+        - "{{ networks['peer-externe-3'].cidr | ansible.utils.nthhost(1) }}/{{ networks['peer-externe-3'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "peer-externe-3 VRRP group"
+    - name: ets
+      interface: eth12
+      vrid: 12
+      address:
+        - "{{ networks['ets'].cidr | ansible.utils.nthhost(1) }}/{{ networks['ets'].cidr | ansible.utils.ipaddr('prefix') }}"
+      description: "ets VRRP group"
+  conntrack_sync:
+    protocols: [tcp, udp, icmp]
+    port: 3780
+    purge_timeout: 60
+    startup_resync: true
+    sync_interface: "eth4"

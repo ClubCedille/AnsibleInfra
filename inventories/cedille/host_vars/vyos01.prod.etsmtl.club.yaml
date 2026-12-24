@@ -1,0 +1,99 @@
+---
+vm_proxmox_node: pve05
+vm_id: 101101
+
+vm_nets:
+  # eth0
+  - vlan: 247
+    bridge: "vmbr1"
+    mac: BC:24:11:D3:C1:E3
+    ip: "{{ networks['wan'].cidr | ansible.utils.nthhost(141) }}"
+    netmask: "{{ networks['wan'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway: "{{ networks['wan'].cidr | ansible.utils.nthhost(1) }}"
+  # eth1
+  - vlan: 21
+    bridge: "vmbr1"
+    mac: BC:24:11:64:32:B6
+    ip: "{{ networks['management'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['management'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth2
+  - vlan: 40
+    bridge: "vmbr1"
+    mac: BC:24:11:90:07:C8
+    ip: "{{ networks['ci-cd'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['ci-cd'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth3
+  - vlan: 48
+    bridge: "vmbr1"
+    mac: BC:24:11:4A:F4:94
+    ip: "{{ networks['netservices'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['netservices'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth4
+  - vlan: 16
+    bridge: "vmbr1"
+    mac: BC:24:11:00:09:1C
+    ip: "{{ networks['cephpublic'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['cephpublic'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth5
+  - vlan: 254
+    bridge: "vmbr1"
+    mac: BC:24:11:1D:82:0E
+    ip: "{{ networks['hasync'].cidr | ansible.utils.nthhost(1) }}"
+    netmask: "{{ networks['hasync'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth6
+  - vlan: 1009
+    bridge: "vmbr1"
+    mac: BC:24:11:44:31:B0
+    ip: "{{ networks['k8s-shared'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['k8s-shared'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth7
+  - vlan: 1300
+    bridge: "vmbr1"
+    mac: BC:24:11:4C:DF:BE
+    ip: "{{ networks['k8s-poc'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['k8s-poc'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth8
+  - vlan: 1201
+    bridge: "vmbr1"
+    mac: BC:24:11:72:EF:1C
+    ip: "{{ networks['peer-eclipse'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['peer-eclipse'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth9
+  - vlan: 1202
+    bridge: "vmbr1"
+    mac: BC:24:11:2B:47:BD
+    ip: "{{ networks['peer-externe-1'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['peer-externe-1'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth10
+  - vlan: 1203
+    bridge: "vmbr1"
+    mac: BC:24:11:48:3C:ED
+    ip: "{{ networks['peer-externe-2'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['peer-externe-2'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth11
+  - vlan: 1204
+    bridge: "vmbr1"
+    mac: BC:24:11:28:49:33
+    ip: "{{ networks['peer-externe-3'].cidr | ansible.utils.nthhost(3) }}"
+    netmask: "{{ networks['peer-externe-3'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+  # eth12
+  - vlan: 2206
+    bridge: "vmbr1"
+    mac: BC:24:11:80:33:F5
+    ip: "{{ networks['ets'].cidr | ansible.utils.nthhost(251) }}"
+    netmask: "{{ networks['ets'].cidr | ansible.utils.ipaddr('prefix') }}"
+    gateway:
+
+ha_priority: 150
+ha_peer_sync_ip: "{{ networks['hasync'].cidr | ansible.utils.nthhost(2) }}"

@@ -24,6 +24,7 @@ l'événement SummerCamp (`playbooks/sc/vars/flags.yml`).
 ```
 .
 ├─ inventories/
+│   ├─ cedille        ← nouvelle infra Cedille (migration VyOS)
 │   ├─ infra          ← infra permanente du club
 │   ├─ kumulus        ← plateforme Kumulus (jumpbox, k8s, runners CI)
 │   ├─ lanets          ← LAN party ETS (hosts *.lanets.ca)
@@ -102,6 +103,16 @@ quatre grandes catégories :
 
 | Playbook                                                                          | Description                                                                          | Hôtes                                     |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------- |
+| **cedille/** (nouvelle infra Cedille, inventaire dédié)                           |                                                                                      |                                           |
+| `cedille/vms/dns.yaml`                                                            | Crée les VMs DNS                                                                     | `dns`                                     |
+| `cedille/vms/jumpbox.yaml`                                                        | Crée la VM jumpbox                                                                   | `jumpbox`                                 |
+| `cedille/vms/vyos.yaml`                                                           | Crée les VMs VyOS                                                                    | `vyos`                                    |
+| `cedille/docker/dns.yaml`                                                         | Déploie PowerDNS (Auth + Recursor) + PostgreSQL en Docker Compose                    | `dns`                                     |
+| `cedille/dns/zones.yaml`                                                          | Génère et charge les zones DNS privées depuis l'inventaire                           | `dns`                                     |
+| `cedille/vyos/nat.yaml`                                                           | Configure les règles NAT (SNAT / DNAT) VyOS                                          | `vyos`                                    |
+| `cedille/vyos/rules.yaml`                                                         | Configure le ruleset firewall principal VyOS                                        | `vyos`                                    |
+| `cedille/vyos/vrrp.yaml`                                                          | Configure VRRP, sync-groups et conntrack-sync (HA VyOS)                             | `vyos`                                    |
+| `cedille/proxmox/sdn.yaml`                                                        | Gère la zone/vnets/subnets SDN Proxmox depuis le catalogue `networks.yaml`         | `pve01.prod.etsmtl.club`                  |
 | **cisco-config/**                                                                 |                                                                                      |                                           |
 | `cisco-config/deployment.yaml`                                                    | Config Day-1 des switches événement (trunk VLAN, ports access, AAA)                  | `switches_event`                          |
 | `cisco-config/snmp.yaml`                                                          | SNMP v2c read-only pour le scraping Prometheus (section IOS commentée, bug upstream) | `ios`, `nxos`                             |
@@ -207,9 +218,9 @@ make list-playbooks
 
 Exécuter un playbook — l'inventaire par défaut est déduit automatiquement du
 chemin de la cible (`sc/*` et `oneoff/sc-*` → `summercamp`, `events/lanets/*` →
-`lanets`, `kumulus/*` → `kumulus`, le reste — y compris
-`events/vlan66-dhcp.yaml`/`vlan67-dhcp.yaml`, dont les VMs sont déclarées dans
-l'inventaire infra — → `infra`) :
+`lanets`, `kumulus/*` → `kumulus`, `vyos/*` → `vyos`, `cedille/*` → `cedille`, le
+reste — y compris `events/vlan66-dhcp.yaml`/`vlan67-dhcp.yaml`, dont les VMs sont
+déclarées dans l'inventaire infra — → `infra`) :
 
 ```bash
 make network/update-vlans        # infra
@@ -217,6 +228,13 @@ make events/vlan66-dhcp          # infra (VM déclarée dans inventories/infra)
 make sc/dhcp                     # summercamp, automatiquement
 make events/lanets/cs2-server    # lanets, automatiquement
 make kumulus/deploy-jumpbox      # kumulus, automatiquement
+make cedille/vms/dns             # cedille, automatiquement
+make cedille/docker/dns          # déploie la stack Docker PowerDNS
+make cedille/dns/zones           # met à jour séparément les zones DNS
+make cedille/vyos/nat            # règles NAT VyOS
+make cedille/vyos/rules          # règles firewall VyOS
+make cedille/vyos/vrrp           # HA / VRRP VyOS
+make cedille/proxmox/sdn         # zone/vnets/subnets SDN Proxmox
 ```
 
 Forcer un inventaire explicitement (prioritaire sur la déduction automatique).

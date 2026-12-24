@@ -1,7 +1,17 @@
 ---
 ansible_connection: ansible.netcommon.network_cli
 
-ansible_network_cli_ssh_type: paramiko
+# ansible.netcommon >=7 deprecie le transport paramiko de network_cli (retrait
+# apres 2028-02-01) et ne transmet plus les options de desactivation rsa-sha2
+# au client paramiko interne : avec paramiko >=2.9, l'auth RSA des vieux Cisco
+# echoue. Le transport libssh (ansible-pylibssh) est celui supporte.
+ansible_network_cli_ssh_type: libssh
 
-ansible_paramiko_host_key_algorithms:
-  - ssh-rsa
+# Algorithmes legacy des vieux switches IOS/NXOS :
+# - AES-CBC, 3DES-CBC et hmac-sha1 sont dans les defaults de libssh 0.12 ;
+# - les KEX SHA-1 ne le sont plus, on les ajoute avec le prefixe '+'.
+ansible_libssh_key_exchange_algorithms: "+diffie-hellman-group14-sha1,diffie-hellman-group1-sha1"
+ansible_libssh_hostkeys: ssh-rsa
+# ssh-rsa pour les vieux switches a cle RSA ; ssh-ed25519 conserve pour
+# core01/top-sw1 (NX-OS) qui authentifient avec une cle ed25519.
+ansible_libssh_publickey_algorithms: "ssh-ed25519,ssh-rsa"

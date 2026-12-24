@@ -1,6 +1,6 @@
 ansible>=9.2.0
 ansible-core>=2.16.3
-cryptography>=3.4.8
+cryptography>=43.0.0
 Jinja2>=3.0.3
 netaddr>=1.2.1
 packaging>=21.3
@@ -9,8 +9,11 @@ PyYAML>=5.4.1
 resolvelib>=1.0.1
 requests>=2.31.0
 proxmoxer>=2.0.1
-paramiko<=2.8.1
-ansible-pylibssh>=1.2.0
+# >=4.0.0,<5.0.0 : conserve les algorithmes legacy (KEX SHA-1, AES-CBC, 3DES,
+# HMAC-SHA1, ssh-rsa) requis par les vieux switches Cisco IOS/NXOS ; 5.0.0
+# supprime le KEX SHA-1 et les signatures ssh-rsa SHA-1.
+paramiko>=4.0.0,<5.0.0
+ansible-pylibssh>=1.4.0
 six
 jmespath>=0.9.0
 httpx>=0.27.0

@@ -1,0 +1,85 @@
+---
+ansible_user: localadmin
+
+vm_cpu_cores: 2
+vm_memory_mb: 2048
+vm_disk_size: "15G"
+
+vm_net:
+  nameservers: "1.1.1.1,8.8.8.8"
+  search_domain: "prod.etsmtl.club"
+
+vm_disk_image_path: "CephFS:import/noble-server-cloudimg-amd64.qcow2"
+
+# ── PowerDNS + PostgreSQL (cedille.docker.install) ────────────────────────────
+pdns_deploy_dir: "/opt/pdns"
+
+install_docker_registry_mirror_enabled: false
+docker_registry_mirror_enabled: false
+
+install_docker_compose_source_type: template
+install_docker_compose_template_src: "{{ playbook_dir }}/templates/compose.yaml.j2"
+install_docker_compose_target_dir: "{{ pdns_deploy_dir }}"
+install_docker_compose_filename: "compose.yaml"
+install_docker_compose_owner: root
+install_docker_compose_group: root
+
+pdns_pdns_image: "powerdns/pdns-auth-50:5.0.1"
+pdns_recursor_image: "powerdns/pdns-recursor-50:5.0.12"
+pdns_postgres_image: "postgres:16-alpine"
+pdns_postgres_volume: "pdns-postgres-data"
+pdns_db_name: "pdns"
+pdns_db_user: "pdns"
+pdns_dns_port: 53
+pdns_auth_port: 5300  # interne au réseau Docker, non exposé sur l'hôte
+pdns_api_port: 8081
+pdns_webserver_allow_from: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32"
+pdns_upstream_resolvers:
+  - 1.1.1.1
+  - 8.8.8.8
+pdns_recursor_allow_from: "10.0.0.0/8,127.0.0.0/8"
+# Validation DNSSEC désactivée actuellement. À réévaluer séparément pour
+# réactiver la validation globale avec des NTA limités aux zones privées.
+pdns_recursor_dnssec: "off"
+pdns_loglevel: 4
+pdns_extra_config: {}
+
+# ── Zones privées internes (sans miroir des zones Cloudflare parentes) ────────
+# Les quatre zones directes sont un choix de politique DNS et restent déclarées
+# explicitement. Les zones inverses viennent des réseaux avec dns.reverse: true
+# dans all/networks.yaml; /25 à /30 sont délégués selon RFC 2317.
+# Les PTR sont calculés depuis ansible_host et vm_nets; les hôtes sans IP sont
+# ignorés. Attention: activer le reverse sur le WAN rend la zone localement
+# autoritative, même pour les adresses sans PTR déclaré.
+pdns_zone_default_ttl: 300
+# Incrémenter le serial SOA à chaque modification déclarative des zones.
+pdns_zone_serial: 2026122402
+pdns_zone_primary: "dns01.prod.etsmtl.club"
+pdns_zone_hostmaster: "hostmaster.prod.etsmtl.club"
+pdns_zone_nameservers:
+  - dns01.prod.etsmtl.club
+  - dns02.prod.etsmtl.club
+# Politique actuelle: seuls les hôtes ansible_host de prod.etsmtl.club
+# génèrent des A records dans cette zone.
+pdns_inventory_zone: prod.etsmtl.club
+
+pdns_forward_zones:
+  - name: event.cedille.club
+    records: []
+    # Exemple : { name: "portal", type: A, content: "10.0.48.80", ttl: 300 }
+  - name: event.etsmtl.club
+    records: []
+  - name: prod.cedille.club
+    records: []
+  - name: prod.etsmtl.club
+    records: []
+    # Exemples :
+    # - { name: "status", type: A, content: "10.0.48.90" }
+    # - { name: "www", type: CNAME, content: "prod.etsmtl.club." }
+
+# Enregistrements manuels des zones inverses, indexés par nom de zone.
+pdns_reverse_manual_records: {}
+# Exemple :
+# pdns_reverse_manual_records:
+#   21.0.10.in-addr.arpa:
+#     - { name: "200", type: PTR, content: "switch.prod.etsmtl.club." }

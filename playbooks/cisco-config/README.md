@@ -209,13 +209,21 @@ Les switches IOS n'acceptant que des clés utilisateur **RSA**, une clé dédié
 côté client). Les algorithmes dégradés nécessaires à chaque plateforme sont documentés
 dans `~/.ssh/config` (KEX `group14-sha1`/`group1-sha1`, `ssh-rsa`, HMAC-SHA1, AES-CBC).
 
-**Paramiko / Ansible** : ces algorithmes sont déjà dans les defaults de paramiko 2.8.1
-(KEX SHA-1, AES-CBC, HMAC-SHA1, `ssh-rsa`) ; `ansible_paramiko_use_rsa_sha2_algorithms`
-permet de retirer les variantes `rsa-sha2-*` si besoin. mgmt-02 (`.13`) fonctionne
-en `network_cli`/paramiko. mgmt-03 (`.15`, banner `SSH-1.99-Cisco-1.25`) répond un
-`SSH_MSG_USERAUTH_INFO_REQUEST` (type 60) pendant l'auth par clé : paramiko 2.8 et 3.5
-refusent (`Illegal info request from server`), libssh2 reste bloqué dans
-`authenticate_specific_pubkey`. Seul le client OpenSSH système s'authentifie. Ce switch
+**Ansible / SSH** : `network_cli` utilise désormais `ssh_type=libssh`
+(`ansible-pylibssh`, cf. `inventories/infra/group_vars/switches.yaml`), le
+transport supporté par `ansible.netcommon` 8.8 (le transport paramiko est
+déprécié, retrait après 2028-02-01, et ne permet plus de désactiver
+`rsa-sha2-*` depuis les vars d'inventaire). Les algorithmes legacy sont
+configurés via `ansible_libssh_*` : KEX SHA-1 ajoutés, AES-CBC/3DES/HMAC-SHA1
+par défaut dans libssh 0.12, `ssh-rsa` pour les hostkeys et `ssh-ed25519,ssh-rsa`
+pour les clés publiques. Paramiko
+reste plafonné à `>=4.0.0,<5.0.0` dans `requirements.txt` pour les autres
+usages (5.0.0 retire le KEX SHA-1 et les signatures `ssh-rsa`).
+mgmt-02 (`.13`) fonctionne en `network_cli`/libssh. mgmt-03 (`.15`, banner
+`SSH-1.99-Cisco-1.25`) répond un `SSH_MSG_USERAUTH_INFO_REQUEST` (type 60)
+pendant l'auth par clé : paramiko 2.8/3.5/4.x refusent
+(`Illegal info request from server`), libssh reste bloqué pendant
+l'authentification. Seul le client OpenSSH système s'authentifie. Ce switch
 est donc inventorié (`ios`) pour l'inventaire/NetBox, mais ses changements se font
 encore en CLI via `ssh`.
 
