@@ -1,0 +1,13 @@
+---
+vm_id: 801509
+vm_name: matchzy09-cs2-server
+vm_net:
+  mac: "BC:24:11:3D:FB:8D"
+  bridge: vmbr1
+  vlan: 21
+  device: virtio
+  ip: "10.0.21.109"
+  netmask: 24
+  gateway: 10.0.21.1
+  nameservers: "1.1.1.1,8.8.8.8"
+  search_domain: staging.lanets.ca
