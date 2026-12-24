@@ -12,6 +12,14 @@
       validate_certs: false
   roles:
     - cedille.proxmox.vm
+# Laisse le temps à la vm de boot avant d'essayer de ssh dans la vm
+- name: Wait for SSH
+  hosts: minecraft_bedwars
+  gather_facts: false
+  tasks:
+    - name: Wait for SSH to be available
+      ansible.builtin.wait_for_connection:
+        timeout: 120
 
 - name: Set up Docker compose
   hosts: minecraft_bedwars
