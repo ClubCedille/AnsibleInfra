@@ -3,8 +3,8 @@
 # Hôtes : minecraft
 # Usage : make minecraft-server-bedwars
 
-- name: Provision Omni VM on Proxmox
-  hosts: minecraft-bedwars
+- name: Provision VM on Proxmox
+  hosts: minecraft_bedwars
   gather_facts: false
   become: false
   module_defaults:
@@ -14,7 +14,7 @@
     - cedille.proxmox.vm
 
 - name: Set up Docker compose
-  hosts: minecraft-bedwars
+  hosts: minecraft_bedwars
   gather_facts: true
   become: true
   vars:
@@ -31,7 +31,6 @@
     install_docker_compose_owner: root
 
   pre_tasks:
-    # Need to confirm with Louis if this is okay or if it's better to create a whole role to create basic folders
     - name: Create the deployment folders
       ansible.builtin.file:
         path: "{{ item }}"
