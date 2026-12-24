@@ -13,7 +13,7 @@
 
   pre_tasks:
     - name: Préparer les zones directes, inverses et autoritatives
-      ansible.builtin.import_tasks: "{{ playbook_dir }}/prepare-zone-data.yaml"
+      ansible.builtin.import_tasks: "{{ playbook_dir }}/tasks/prepare-zone-data.yaml"
 
   tasks:
     - name: Créer le répertoire des zones

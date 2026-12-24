@@ -21,7 +21,7 @@ on:
         description: "Cible make à dry-run (ex: network/github-runners)"
         required: true
       inventory:
-        description: "Inventory (infra, lanets ou summercamp)"
+        description: "Inventaire à forcer (infra, lanets, summercamp, kumulus, vyos, cedille)"
         required: true
         default: "infra"
         type: choice
@@ -29,6 +29,9 @@ on:
           - infra
           - lanets
           - summercamp
+          - kumulus
+          - vyos
+          - cedille
 
 concurrency:
   group: ansible-dry-run-${{ github.event.pull_request.number || github.run_id }}
@@ -187,11 +190,21 @@ jobs:
             vault_args=(VAULT_PASSWORD_FILE="$RUNNER_TEMP/ansible_vault_pass")
           fi
 
+          # Sur PR, laisser le Makefile déduire l'inventaire de chaque cible
+          # (cedille/* -> inventories/cedille, kumulus/* -> inventories/kumulus…).
+          # Forcer inventory_name=infra faisait ne matcher aucun hôte pour les
+          # playbooks propres à un autre inventaire (et risquait d'en cibler un
+          # homonyme de l'infra, ex. jumpbox).
+          inventory_args=()
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            inventory_args=(inventory_name="$INVENTORY_NAME")
+          fi
+
           IFS=',' read -ra targets <<< "$TARGETS"
           status=0
           for t in "${targets[@]}"; do
             echo "::group::make $t DRY_RUN=1"
-            if ! make "$t" DRY_RUN=1 inventory_name="$INVENTORY_NAME" "${vault_args[@]}"; then
+            if ! make "$t" DRY_RUN=1 "${inventory_args[@]}" "${vault_args[@]}"; then
               status=1
             fi
             echo "::endgroup::"
