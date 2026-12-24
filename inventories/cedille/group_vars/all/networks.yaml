@@ -1,0 +1,101 @@
+---
+pve_sdn_zone: Cedille
+
+# Catalogue réseau Cedille. Les métadonnées pve_sdn sont facultatives et ne
+# décrivent que les réseaux gérés par le SDN de Proxmox.
+networks:
+  management:
+    cidr: 10.0.21.0/24
+    pve_sdn:
+      name: cmgmt
+      alias: Cedille Management
+      tag: 21
+  wan:
+    cidr: 142.137.247.0/24
+    pve_sdn:
+      name: cwan
+      alias: Cedille WAN
+      tag: 247
+  ci-cd:
+    cidr: 10.0.40.0/24
+    pve_sdn:
+      name: ccicd
+      alias: Cedille CI/CD
+      tag: 40
+  netservices:
+    cidr: 10.0.48.0/24
+    pve_sdn:
+      name: cnetservices
+      alias: Cedille Netservices
+      tag: 48
+  cephpublic:
+    cidr: 10.0.16.0/24
+    pve_sdn:
+      name: ccephpublic
+      alias: Cedille Ceph Public
+      tag: 16
+  hasync:
+    cidr: 10.0.254.0/30
+    pve_sdn:
+      name: chasync
+      alias: Cedille HA Sync
+      tag: 254
+  k8s-shared:
+    cidr: 10.5.9.0/24
+    pve_sdn:
+      name: ck8sshar
+      alias: Cedille K8s Shared
+      tag: 1009
+  k8s-poc:
+    cidr: 10.0.130.0/24
+    pve_sdn:
+      name: ck8spoc
+      alias: Cedille K8s POC
+      tag: 1300
+  ets:
+    cidr: 10.194.24.0/24
+    pve_sdn:
+      name: cetspub
+      alias: Cedille ETS Public
+      tag: 2206
+  peer-eclipse:
+    cidr: 10.255.255.224/29
+    pve_sdn:
+      name: cpeerecl
+      alias: Cedille Peer Eclipse
+      tag: 1201
+  peer-externe-1:
+    cidr: 10.255.255.232/29
+    pve_sdn:
+      name: cpeerext1
+      alias: Cedille Peer Externe 1
+      tag: 1202
+  peer-externe-2:
+    cidr: 10.255.255.240/29
+    pve_sdn:
+      name: cpeerext2
+      alias: Cedille Peer Externe 2
+      tag: 1203
+  peer-externe-3:
+    cidr: 10.255.255.248/29
+    pve_sdn:
+      name: cpeerext3
+      alias: Cedille Peer Externe 3
+      tag: 1204
+  admin-users:
+    cidr: 10.0.46.0/24
+  lan-users:
+    cidr: 10.0.47.0/24
+  wlan-users:
+    cidr: 10.0.49.0/24
+
+# Vue dérivée gardant l'interface actuelle des rôles Proxmox SDN.
+sdn_entries: >-
+  {{
+    networks
+    | dict2items
+    | selectattr('value.pve_sdn', 'defined')
+    | map(attribute='value.pve_sdn')
+    | map('combine', {'zone': pve_sdn_zone})
+    | list
+  }}

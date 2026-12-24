@@ -24,6 +24,7 @@ l'événement SummerCamp (`playbooks/sc/vars/flags.yml`).
 ```
 .
 ├─ inventories/
+│   ├─ cedille        ← nouvelle infra Cedille (migration VyOS)
 │   ├─ infra          ← infra permanente du club
 │   ├─ kumulus        ← plateforme Kumulus (jumpbox, k8s, runners CI)
 │   ├─ lanets          ← LAN party ETS (hosts *.lanets.ca)
@@ -207,9 +208,9 @@ make list-playbooks
 
 Exécuter un playbook — l'inventaire par défaut est déduit automatiquement du
 chemin de la cible (`sc/*` et `oneoff/sc-*` → `summercamp`, `events/lanets/*` →
-`lanets`, `kumulus/*` → `kumulus`, le reste — y compris
-`events/vlan66-dhcp.yaml`/`vlan67-dhcp.yaml`, dont les VMs sont déclarées dans
-l'inventaire infra — → `infra`) :
+`lanets`, `kumulus/*` → `kumulus`, `vyos/*` → `vyos`, `cedille/*` → `cedille`, le
+reste — y compris `events/vlan66-dhcp.yaml`/`vlan67-dhcp.yaml`, dont les VMs sont
+déclarées dans l'inventaire infra — → `infra`) :
 
 ```bash
 make network/update-vlans        # infra
@@ -217,6 +218,9 @@ make events/vlan66-dhcp          # infra (VM déclarée dans inventories/infra)
 make sc/dhcp                     # summercamp, automatiquement
 make events/lanets/cs2-server    # lanets, automatiquement
 make kumulus/deploy-jumpbox      # kumulus, automatiquement
+make cedille/vms/dns             # cedille, automatiquement
+make cedille/docker/dns          # déploie la stack Docker PowerDNS
+make cedille/dns/zones           # met à jour séparément les zones DNS
 ```
 
 Forcer un inventaire explicitement (prioritaire sur la déduction automatique).

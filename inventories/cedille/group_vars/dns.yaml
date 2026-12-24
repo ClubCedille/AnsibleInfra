@@ -1,0 +1,174 @@
+---
+ansible_user: localadmin
+
+vm_cpu_cores: 2
+vm_memory_mb: 2048
+vm_disk_size: "15G"
+
+vm_net:
+  nameservers: "1.1.1.1,8.8.8.8"
+  search_domain: "prod.etsmtl.club"
+
+vm_disk_image_path: "CephFS:import/noble-server-cloudimg-amd64.qcow2"
+
+# ── PowerDNS + PostgreSQL (cedille.docker.install) ────────────────────────────
+pdns_deploy_dir: "/opt/pdns"
+
+install_docker_registry_mirror_enabled: false
+docker_registry_mirror_enabled: false
+
+install_docker_compose_source_type: template
+install_docker_compose_template_src: "{{ playbook_dir }}/templates/compose.yaml.j2"
+install_docker_compose_target_dir: "{{ pdns_deploy_dir }}"
+install_docker_compose_filename: "compose.yaml"
+install_docker_compose_owner: root
+install_docker_compose_group: root
+
+pdns_pdns_image: "powerdns/pdns-auth-50:5.0.1"
+pdns_recursor_image: "powerdns/pdns-recursor-50:5.0.12"
+pdns_postgres_image: "postgres:16-alpine"
+pdns_postgres_volume: "pdns-postgres-data"
+pdns_db_name: "pdns"
+pdns_db_user: "pdns"
+pdns_dns_port: 53
+pdns_auth_port: 5300  # interne au réseau Docker, non exposé sur l'hôte
+pdns_api_port: 8081
+pdns_webserver_allow_from: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32"
+pdns_authoritative_zones:
+  - event.cedille.club
+  - event.etsmtl.club
+  - prod.cedille.club
+  - prod.etsmtl.club
+  # Reverse zones générées pour chaque réseau du catalogue all/networks.yaml.
+  - 21.0.10.in-addr.arpa
+  - 247.137.142.in-addr.arpa
+  - 40.0.10.in-addr.arpa
+  - 48.0.10.in-addr.arpa
+  - 16.0.10.in-addr.arpa
+  - 254.0.10.in-addr.arpa
+  - 0-3.254.0.10.in-addr.arpa
+  - 9.5.10.in-addr.arpa
+  - 130.0.10.in-addr.arpa
+  - 255.255.10.in-addr.arpa
+  - 224-231.255.255.10.in-addr.arpa
+  - 232-239.255.255.10.in-addr.arpa
+  - 240-247.255.255.10.in-addr.arpa
+  - 248-255.255.255.10.in-addr.arpa
+  - 24.194.10.in-addr.arpa
+  - 46.0.10.in-addr.arpa
+  - 47.0.10.in-addr.arpa
+  - 49.0.10.in-addr.arpa
+pdns_upstream_resolvers:
+  - 1.1.1.1
+  - 8.8.8.8
+pdns_recursor_allow_from: "10.0.0.0/8,127.0.0.0/8"
+# Validation DNSSEC désactivée actuellement. À réévaluer séparément pour
+# réactiver la validation globale avec des NTA limités aux zones privées.
+pdns_recursor_dnssec: "off"
+pdns_loglevel: 4
+pdns_extra_config: {}
+
+# ── Zones privées internes (sans miroir des zones Cloudflare parentes) ────────
+# Source de vérité = inventaire Cedille. Les zones event.* sont vides jusqu'à
+# ce que leurs hôtes soient migrés/déclarés. La zone prod.etsmtl.club est
+# automatiquement peuplée avec les hosts [all] ayant ansible_host. Les zones
+# inverses couvrent tous les réseaux du catalogue all/networks.yaml et génèrent des PTR
+# depuis ansible_host + vm_nets. Les CIDR /30 et /29 utilisent RFC 2317;
+# les hôtes k8s-shared sans ansible_host/vm_nets restent omis pour le moment.
+pdns_zone_default_ttl: 300
+# Incrémenter le serial SOA à chaque modification déclarative des zones.
+pdns_zone_serial: 2026122402
+pdns_zone_primary: "dns01.prod.etsmtl.club"
+pdns_zone_hostmaster: "hostmaster.prod.etsmtl.club"
+pdns_zone_nameservers:
+  - dns01.prod.etsmtl.club
+  - dns02.prod.etsmtl.club
+pdns_inventory_zone: prod.etsmtl.club
+# Entrées manuelles : name relatif à la zone, type DNS, content et champs
+# optionnels ttl/prio (prio requis pour MX/SRV). Une entrée A/CNAME manuelle
+# pour un host de prod.etsmtl.club prend priorité sur l'A auto-généré; un PTR
+# ou CNAME manuel prend priorité sur le PTR auto-généré.
+pdns_zones:
+  - name: event.cedille.club
+    records: []
+    # Exemple : { name: "portal", type: A, content: "10.0.48.80", ttl: 300 }
+  - name: event.etsmtl.club
+    records: []
+  - name: prod.cedille.club
+    records: []
+  - name: prod.etsmtl.club
+    records: []
+    # Exemples :
+    # - { name: "status", type: A, content: "10.0.48.90" }
+    # - { name: "www", type: CNAME, content: "prod.etsmtl.club." }
+
+  # Réseaux /24 : le template produit automatiquement les PTR des ansible_host
+  # et des adresses vm_nets qui tombent dans chaque subnet.
+  - name: 21.0.10.in-addr.arpa
+    subnet: "{{ networks['management'].cidr }}"
+    records: []
+    # Exemple PTR manuel : { name: "200", type: PTR, content: "switch.prod.etsmtl.club." }
+  - name: 247.137.142.in-addr.arpa
+    subnet: "{{ networks['wan'].cidr }}"
+    records: []
+  - name: 40.0.10.in-addr.arpa
+    subnet: "{{ networks['ci-cd'].cidr }}"
+    records: []
+  - name: 48.0.10.in-addr.arpa
+    subnet: "{{ networks['netservices'].cidr }}"
+    records: []
+  - name: 16.0.10.in-addr.arpa
+    subnet: "{{ networks['cephpublic'].cidr }}"
+    records: []
+  - name: 9.5.10.in-addr.arpa
+    subnet: "{{ networks['k8s-shared'].cidr }}"
+    records: []
+  - name: 130.0.10.in-addr.arpa
+    subnet: "{{ networks['k8s-poc'].cidr }}"
+    records: []
+  - name: 24.194.10.in-addr.arpa
+    subnet: "{{ networks['ets'].cidr }}"
+    records: []
+  - name: 46.0.10.in-addr.arpa
+    subnet: "{{ networks['admin-users'].cidr }}"
+    records: []
+  - name: 47.0.10.in-addr.arpa
+    subnet: "{{ networks['lan-users'].cidr }}"
+    records: []
+  - name: 49.0.10.in-addr.arpa
+    subnet: "{{ networks['wlan-users'].cidr }}"
+    records: []
+
+  # Réseaux CIDR non alignés sur un octet : délégation RFC 2317 via CNAME
+  # dans la zone parent, puis PTR automatiques dans la zone fille classless.
+  - name: 254.0.10.in-addr.arpa
+    records: []
+    delegations:
+      - { start: 0, end: 3, zone: "0-3.254.0.10.in-addr.arpa" }
+  - name: 0-3.254.0.10.in-addr.arpa
+    subnet: "{{ networks['hasync'].cidr }}"
+    classless: true
+    records: []
+  - name: 255.255.10.in-addr.arpa
+    records: []
+    delegations:
+      - { start: 224, end: 231, zone: "224-231.255.255.10.in-addr.arpa" }
+      - { start: 232, end: 239, zone: "232-239.255.255.10.in-addr.arpa" }
+      - { start: 240, end: 247, zone: "240-247.255.255.10.in-addr.arpa" }
+      - { start: 248, end: 255, zone: "248-255.255.255.10.in-addr.arpa" }
+  - name: 224-231.255.255.10.in-addr.arpa
+    subnet: "{{ networks['peer-eclipse'].cidr }}"
+    classless: true
+    records: []
+  - name: 232-239.255.255.10.in-addr.arpa
+    subnet: "{{ networks['peer-externe-1'].cidr }}"
+    classless: true
+    records: []
+  - name: 240-247.255.255.10.in-addr.arpa
+    subnet: "{{ networks['peer-externe-2'].cidr }}"
+    classless: true
+    records: []
+  - name: 248-255.255.255.10.in-addr.arpa
+    subnet: "{{ networks['peer-externe-3'].cidr }}"
+    classless: true
+    records: []

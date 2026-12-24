@@ -19,9 +19,18 @@
             gnumake
             openssh
             sshpass
+            zlib
           ];
 
           shellHook = ''
+            # ansible-pylibssh charge libz.so.1 au runtime (libssh embarqué sans
+            # RPATH vers zlib dans la wheel) : indispensable sous Nix.
+            if [ -n "$LD_LIBRARY_PATH" ]; then
+              export LD_LIBRARY_PATH="${pkgs.zlib}/lib:$LD_LIBRARY_PATH"
+            else
+              export LD_LIBRARY_PATH="${pkgs.zlib}/lib"
+            fi
+
             # Crée/rafraîchit le venv comme `make venv`, pour que les
             # commandes ansible-playbook / ansible-lint fonctionnent aussi
             # en dehors de make (édition, debug interactif).

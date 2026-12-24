@@ -3,6 +3,7 @@ lanets_inventory = inventories/lanets/hosts.ini
 kumulus_inventory = inventories/kumulus/hosts.ini
 sc_inventory = inventories/summercamp/hosts.ini
 vyos_inventory = inventories/vyos/hosts.ini
+cedille_inventory = inventories/cedille/hosts.ini
 
 # inventory_name=<infra|lanets|kumulus|sc|summercamp> force explicitement
 # l'inventaire (prioritaire sur la déduction automatique par cible ci-dessous).
@@ -54,6 +55,8 @@ playbook_targets = $(patsubst $(playbook)/%.yaml,%,$(playbook_files))
 #   sc/*, oneoff/sc-*   -> inventories/summercamp
 #   events/lanets/*     -> inventories/lanets (groupe cs2)
 #   kumulus/*           -> inventories/kumulus
+#   vyos/*              -> inventories/vyos
+#   cedille/*           -> inventories/cedille
 #   tout le reste       -> inventories/infra
 #
 # events/*.yaml directement sous events/ (vlan66-dhcp, vlan67-dhcp) cible en
@@ -68,6 +71,7 @@ default_inventory_for = $(strip $(or \
 	$(and $(filter events/lanets/%,$(1)),$(lanets_inventory)), \
 	$(and $(filter kumulus/%,$(1)),$(kumulus_inventory)), \
 	$(and $(filter vyos/%,$(1)),$(vyos_inventory)), \
+	$(and $(filter cedille/%,$(1)),$(cedille_inventory)), \
 	$(infra_inventory)))
 resolve_inventory = $(if $(inventory_explicit),$(inventory),$(1))
 

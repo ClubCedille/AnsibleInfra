@@ -1,0 +1,9 @@
+ssh_pubkeys:
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE6IrDbpQqIZhXbNlVTjl1KPpr1YkOd3iHQ2xad/FX6N ansibleinfra-ci
+  # À Réajouter pour la nouvelle Jumpbox quand on va la migrer, les accès actuels sont trop permissifs
+  # - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAcsmOTHd/jDJ9pn7J3XrhbiVTM5GFBc5LcQ8XPLBDS6 jumpbox.prod.etsmtl.club
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ+RLnMHSHLIy8iHgBY0Xkiv3u1zpXzhuXLOwWSvswuR louis@nixos
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN+tJqcvzY5MNZzmeMUE+Y5VeZC10NU6xmVkiE+UvGyR emilien.busson@icloud.com
+  - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPHJRJV/KuTTT3Y29DGIWI8DJGbhxCrZeOPbiUGocPAC alex@nixos
+
+ssh_pubkeys_string: "{{ ssh_pubkeys | join('\n') }}\n"
