@@ -103,6 +103,15 @@ quatre grandes catégories :
 
 | Playbook                                                                          | Description                                                                          | Hôtes                                     |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------- |
+| **cedille/** (nouvelle infra Cedille, inventaire dédié)                           |                                                                                      |                                           |
+| `cedille/vms/dns.yaml`                                                            | Crée les VMs DNS                                                                     | `dns`                                     |
+| `cedille/vms/jumpbox.yaml`                                                        | Crée la VM jumpbox                                                                   | `jumpbox`                                 |
+| `cedille/vms/vyos.yaml`                                                           | Crée les VMs VyOS                                                                    | `vyos`                                    |
+| `cedille/docker/dns.yaml`                                                         | Déploie PowerDNS (Auth + Recursor) + PostgreSQL en Docker Compose                    | `dns`                                     |
+| `cedille/dns/zones.yaml`                                                          | Génère et charge les zones DNS privées depuis l'inventaire                           | `dns`                                     |
+| `cedille/vyos/nat.yaml`                                                           | Configure les règles NAT (SNAT / DNAT) VyOS                                          | `vyos`                                    |
+| `cedille/vyos/rules.yaml`                                                         | Configure le ruleset firewall principal VyOS                                        | `vyos`                                    |
+| `cedille/vyos/vrrp.yaml`                                                          | Configure VRRP, sync-groups et conntrack-sync (HA VyOS)                             | `vyos`                                    |
 | **cisco-config/**                                                                 |                                                                                      |                                           |
 | `cisco-config/deployment.yaml`                                                    | Config Day-1 des switches événement (trunk VLAN, ports access, AAA)                  | `switches_event`                          |
 | `cisco-config/snmp.yaml`                                                          | SNMP v2c read-only pour le scraping Prometheus (section IOS commentée, bug upstream) | `ios`, `nxos`                             |
@@ -221,6 +230,9 @@ make kumulus/deploy-jumpbox      # kumulus, automatiquement
 make cedille/vms/dns             # cedille, automatiquement
 make cedille/docker/dns          # déploie la stack Docker PowerDNS
 make cedille/dns/zones           # met à jour séparément les zones DNS
+make cedille/vyos/nat            # règles NAT VyOS
+make cedille/vyos/rules          # règles firewall VyOS
+make cedille/vyos/vrrp           # HA / VRRP VyOS
 ```
 
 Forcer un inventaire explicitement (prioritaire sur la déduction automatique).
