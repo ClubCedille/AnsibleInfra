@@ -4,10 +4,10 @@ vm_name: matchzy08-cs2-server
 vm_net:
   mac: "BC:24:11:75:B1:37"
   bridge: vmbr1
-  vlan: 21
+  vlan: 67
   device: virtio
-  ip: "10.0.21.108"
-  netmask: 24
-  gateway: 10.0.21.1
+  ip: "10.67.2.108"
+  netmask: 16
+  gateway: 10.67.0.1
   nameservers: "1.1.1.1,8.8.8.8"
   search_domain: staging.lanets.ca
