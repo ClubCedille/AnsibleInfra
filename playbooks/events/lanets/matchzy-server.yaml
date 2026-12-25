@@ -61,9 +61,9 @@
           - "{{ matchzy_app_id }}"
           - validate
           - +quit
+      become: true
       become_user: "{{ matchzy_steam_user }}"
       register: matchzy_cs2_install
       changed_when: >-
         'fully installed' in (matchzy_cs2_install.stdout | lower) or
         'update state (0x6)' not in (matchzy_cs2_install.stdout | lower)
-
