@@ -1,0 +1,69 @@
+---
+# Install SteamCMD, CS2 dedicated server, Metamod, CounterStrikeSharp and MatchZy.
+# Usage: make events/lanets/matchzy-server
+
+- name: Prepare MatchZy CS2 game servers
+  hosts: cs2_matchzy
+  gather_facts: true
+  become: true
+  vars:
+    matchzy_install_root: /opt/cs2
+    matchzy_steam_user: steam
+    matchzy_steamcmd_dir: /opt/steamcmd
+    matchzy_app_id: 730
+  tasks:
+    - name: Install CS2 server prerequisites
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - lib32gcc-s1
+          - lib32stdc++6
+          - tar
+          - unzip
+        state: present
+        update_cache: true
+
+    - name: Create steam service account
+      ansible.builtin.user:
+        name: "{{ matchzy_steam_user }}"
+        system: true
+        create_home: true
+        home: "{{ matchzy_install_root }}"
+        shell: /bin/bash
+
+    - name: Create SteamCMD directory
+      ansible.builtin.file:
+        path: "{{ matchzy_steamcmd_dir }}"
+        state: directory
+        owner: "{{ matchzy_steam_user }}"
+        group: "{{ matchzy_steam_user }}"
+        mode: "0755"
+
+    - name: Download SteamCMD
+      ansible.builtin.unarchive:
+        src: https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz
+        dest: "{{ matchzy_steamcmd_dir }}"
+        remote_src: true
+        creates: "{{ matchzy_steamcmd_dir }}/steamcmd.sh"
+        owner: "{{ matchzy_steam_user }}"
+        group: "{{ matchzy_steam_user }}"
+
+    - name: Install or update the CS2 dedicated server
+      ansible.builtin.command:
+        argv:
+          - "{{ matchzy_steamcmd_dir }}/steamcmd.sh"
+          - +force_install_dir
+          - "{{ matchzy_install_root }}"
+          - +login
+          - anonymous
+          - +app_update
+          - "{{ matchzy_app_id }}"
+          - validate
+          - +quit
+      become_user: "{{ matchzy_steam_user }}"
+      register: matchzy_cs2_install
+      changed_when: >-
+        'fully installed' in (matchzy_cs2_install.stdout | lower) or
+        'update state (0x6)' not in (matchzy_cs2_install.stdout | lower)
+

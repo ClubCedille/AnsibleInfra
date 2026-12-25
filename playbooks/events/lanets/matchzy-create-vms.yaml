@@ -1,0 +1,14 @@
+---
+# Provision the twelve MatchZy CS2 game-server VMs on Proxmox.
+# Usage: make events/lanets/matchzy-create-vms
+
+- name: Create MatchZy CS2 server VMs
+  hosts: cs2_matchzy
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Provision VM on Proxmox
+      ansible.builtin.include_role:
+        name: cedille.proxmox.vm
+        apply:
+          delegate_to: localhost
