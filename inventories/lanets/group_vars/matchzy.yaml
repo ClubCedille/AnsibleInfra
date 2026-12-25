@@ -23,15 +23,6 @@ vm_disk_image_path: CephFS:import/noble-server-cloudimg-amd64.qcow2
 vm_disk_size: 100G
 vm_disk_format: raw
 
-vm_net:
-  bridge: vmbr1
-  vlan: 21
-  device: virtio
-  netmask: 24
-  gateway: 10.0.21.1
-  nameservers: "1.1.1.1,8.8.8.8"
-  search_domain: staging.lanets.ca
-
 vm_user: "{{ ansible_user }}"
 vm_password: "{{ ansible_password }}"
 vm_proxmox_api:
