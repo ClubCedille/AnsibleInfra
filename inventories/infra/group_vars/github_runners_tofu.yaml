@@ -1,0 +1,12 @@
+---
+# Pool "OpenTofu" : runners dédiés aux jobs Terraform plan/apply.
+# Le groupe org "open-tofu" est géré dans Plateforme-Cedille (Terraform).
+vm_disk_size: "60G"
+
+github_runner_labels:
+  - "open-tofu"
+
+github_runner_group: "open-tofu"
+
+github_runner_extra_packages:
+  - unzip
