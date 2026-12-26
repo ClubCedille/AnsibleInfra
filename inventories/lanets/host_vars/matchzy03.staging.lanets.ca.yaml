@@ -1,0 +1,13 @@
+---
+vm_id: 801503
+vm_name: matchzy03-cs2-server
+vm_net:
+  mac: "BC:24:11:3F:83:31"
+  bridge: vmbr1
+  vlan: 67
+  device: virtio
+  ip: "10.67.2.103"
+  netmask: 16
+  gateway: 10.67.0.1
+  nameservers: "1.1.1.1,8.8.8.8"
+  search_domain: staging.lanets.ca

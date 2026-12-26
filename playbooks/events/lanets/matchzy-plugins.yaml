@@ -1,0 +1,90 @@
+---
+# Install MetaMod, CounterStrikeSharp and MatchZy; configure G5API reporting.
+# Pin tested release tags in inventories/lanets/group_vars/matchzy.yaml.
+# Usage: make events/lanets/matchzy-plugins
+
+- name: Install MatchZy plugins on CS2 servers
+  hosts: cs2_matchzy
+  gather_facts: true
+  become: true
+  vars:
+    matchzy_game_dir: /opt/cs2/game/csgo
+    matchzy_plugin_arch: linux
+    matchzy_metamod_archive: "mmsource-{{ matchzy_metamod_version }}-linux.tar.gz"
+    matchzy_css_archive: "counterstrikesharp-with-runtime-linux-{{ matchzy_counterstrikesharp_version }}.zip"
+    matchzy_archive_dir: /var/tmp/matchzy-install
+  tasks:
+    - name: Require plugin versions and G5 API endpoint
+      ansible.builtin.assert:
+        that:
+          - matchzy_metamod_version | default('') | length > 0
+          - matchzy_counterstrikesharp_version | default('') | length > 0
+          - matchzy_plugin_version | default('') | length > 0
+          - g5_address | default('') | length > 0
+        fail_msg: >-
+          Set tested MetaMod, CounterStrikeSharp, and MatchZy release versions,
+          and the reachable G5 API URL, in inventories/lanets/group_vars/matchzy.yaml.
+
+    - name: Create temporary plugin archive directory
+      ansible.builtin.file:
+        path: "{{ matchzy_archive_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Download MetaMod release
+      ansible.builtin.get_url:
+        url: "https://mms.alliedmods.net/mmsdrop/{{ matchzy_metamod_version }}/{{ matchzy_metamod_archive }}"
+        dest: "{{ matchzy_archive_dir }}/{{ matchzy_metamod_archive }}"
+        mode: "0644"
+
+    - name: Install MetaMod into CS2 game directory
+      ansible.builtin.unarchive:
+        src: "{{ matchzy_archive_dir }}/{{ matchzy_metamod_archive }}"
+        dest: "{{ matchzy_game_dir }}"
+        remote_src: true
+        owner: "{{ matchzy_steam_user | default('steam') }}"
+        group: "{{ matchzy_steam_user | default('steam') }}"
+
+    - name: Ensure CS2 gameinfo loads MetaMod
+      ansible.builtin.lineinfile:
+        path: "{{ matchzy_game_dir }}/gameinfo.gi"
+        insertafter: '^Game_LowViolence[[:space:]]+'
+        line: '            Game    csgo/addons/metamod'
+        state: present
+        backup: true
+
+    - name: Download CounterStrikeSharp bundle
+      ansible.builtin.get_url:
+        url: "https://github.com/roflmuffin/CounterStrikeSharp/releases/download/{{ matchzy_counterstrikesharp_version }}/{{ matchzy_css_archive }}"
+        dest: "{{ matchzy_archive_dir }}/{{ matchzy_css_archive }}"
+        mode: "0644"
+
+    - name: Install CounterStrikeSharp bundle
+      ansible.builtin.unarchive:
+        src: "{{ matchzy_archive_dir }}/{{ matchzy_css_archive }}"
+        dest: "{{ matchzy_game_dir }}"
+        remote_src: true
+        owner: "{{ matchzy_steam_user | default('steam') }}"
+        group: "{{ matchzy_steam_user | default('steam') }}"
+
+    - name: Download MatchZy release
+      ansible.builtin.get_url:
+        url: "https://github.com/shobhit-pathak/MatchZy/releases/download/{{ matchzy_plugin_version }}/MatchZy-{{ matchzy_plugin_version }}.zip"
+        dest: "{{ matchzy_archive_dir }}/MatchZy-{{ matchzy_plugin_version }}.zip"
+        mode: "0644"
+
+    - name: Install MatchZy plugin
+      ansible.builtin.unarchive:
+        src: "{{ matchzy_archive_dir }}/MatchZy-{{ matchzy_plugin_version }}.zip"
+        dest: "{{ matchzy_game_dir }}"
+        remote_src: true
+        owner: "{{ matchzy_steam_user | default('steam') }}"
+        group: "{{ matchzy_steam_user | default('steam') }}"
+
+    - name: Configure MatchZy G5API integration
+      ansible.builtin.copy:
+        dest: "{{ matchzy_game_dir }}/cfg/MatchZy/database.json"
+        content: "{{ {'apiUrl': g5_address, 'serverId': inventory_hostname} | to_nice_json }}\n"
+        owner: "{{ matchzy_steam_user | default('steam') }}"
+        group: "{{ matchzy_steam_user | default('steam') }}"
+        mode: "0640"
