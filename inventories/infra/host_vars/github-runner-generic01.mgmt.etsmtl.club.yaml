@@ -9,4 +9,8 @@ ansible_password: !vault |
 
 vm_user: "{{ ansible_user }}"
 vm_password: "{{ ansible_password }}"
+# Pinned au node réel (Proxmox API, 2026-12-27) : la formule par défaut du
+# groupe ne couvre pas ce host, et les appels API update en ont besoin.
+vm_proxmox_node: "pve01"
+
 vm_mac: "BC:24:11:5D:10:FC"
