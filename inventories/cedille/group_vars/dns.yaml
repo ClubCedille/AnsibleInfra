@@ -11,18 +11,8 @@ vm_net:
 
 vm_disk_image_path: "CephFS:import/noble-server-cloudimg-amd64.qcow2"
 
-# ── PowerDNS + PostgreSQL (cedille.docker.install) ────────────────────────────
+# ── PowerDNS + PostgreSQL (cedille.docker.pdns) ───────────────────────────────
 pdns_deploy_dir: "/opt/pdns"
-
-install_docker_registry_mirror_enabled: false
-docker_registry_mirror_enabled: false
-
-install_docker_compose_source_type: template
-install_docker_compose_template_src: "{{ playbook_dir }}/templates/compose.yaml.j2"
-install_docker_compose_target_dir: "{{ pdns_deploy_dir }}"
-install_docker_compose_filename: "compose.yaml"
-install_docker_compose_owner: root
-install_docker_compose_group: root
 
 pdns_pdns_image: "powerdns/pdns-auth-50:5.0.1"
 pdns_recursor_image: "powerdns/pdns-recursor-50:5.0.12"

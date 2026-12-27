@@ -82,7 +82,7 @@ VENV_BIN = $(VENV_DIR)/bin
 ANSIBLE_ROLES_REPO_URL = https://github.com/ClubCedille/AnsibleRoles.git
 ANSIBLE_ROLES_REPO_REF = main
 ANSIBLE_ROLES_REPO_DIR = .cache/AnsibleRoles
-ANSIBLE_ROLES_DEV_REF = feature/opnsense-rules-interfaces
+ANSIBLE_ROLES_DEV_REF = feature/cedille-vyos-dns-roles
 LOCAL_ROLES_DIR = .cache/roles
 
 # VAULT_PASSWORD_FILE=<path> utilise un fichier vault au lieu de --ask-vault-pass.

@@ -14,7 +14,7 @@ vm_net:
 
 vm_disk_image_path: "CephFS:import/vyos-1.5.1-S2-proxmox-amd64.qcow2"
 
-nat_source_rules_applied:
+nat_source_rules:
   - id: 1000
     description: "Allow management to access internet"
     outbound_interface: "eth0"
@@ -71,7 +71,7 @@ nat_source_rules_applied:
     translation_ip: "{{ networks['ets'].cidr | ansible.utils.nthhost(250) }}"
     subnet: "{{ networks['admin-users'].cidr }}"
 
-fw_main_ruleset:
+rules_main_ruleset:
   name: main
   description: "[ANSIBLE MANAGED] Main firewall ruleset"
   default_action: drop
@@ -203,7 +203,7 @@ fw_main_ruleset:
       destination:
         address: "{{ networks['netservices'].cidr }}"
 
-ha:
+vrrp:
   version: 2
   master_refresh: 10
   master_refresh_repeat: 3
