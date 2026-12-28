@@ -95,5 +95,5 @@ vm_nets:
     netmask: "{{ networks['ets'].cidr | ansible.utils.ipaddr('prefix') }}"
     gateway:
 
-ha_priority: 150
-ha_peer_sync_ip: "{{ networks['hasync'].cidr | ansible.utils.nthhost(2) }}"
+vrrp_priority: 150
+vrrp_peer_sync_ip: "{{ networks['hasync'].cidr | ansible.utils.nthhost(2) }}"
