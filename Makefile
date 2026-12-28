@@ -127,6 +127,8 @@ venv:
 	$(PYTHON) -m pip install -r requirements.txt
 	touch $(VENV_DIR)/bin/activate
 
+# --no-deps (patch temporaire, Galaxy down) : toutes les dépendances sont
+# listées explicitement dans collections/requirements.yml (sources git).
 .PHONY: galaxy-install
 galaxy-install: venv
 	@if [ -d "$(ANSIBLE_ROLES_REPO_DIR)/.git" ]; then \
@@ -145,7 +147,7 @@ galaxy-install: venv
 		mkdir -p "$$dest"; \
 		cp -a "$$src"/. "$$dest"/; \
 		done
-	$(VENV_BIN)/ansible-galaxy collection install -r collections/requirements.yml --force
+	$(VENV_BIN)/ansible-galaxy collection install -r collections/requirements.yml --force --no-deps
 
 .PHONY: galaxy-install-dev
 galaxy-install-dev: venv
@@ -165,7 +167,7 @@ galaxy-install-dev: venv
 		mkdir -p "$$dest"; \
 		cp -a "$$src"/. "$$dest"/; \
 		done
-	$(VENV_BIN)/ansible-galaxy collection install -r collections/requirements.yml --force
+	$(VENV_BIN)/ansible-galaxy collection install -r collections/requirements.yml --force --no-deps
 
 .PHONY: list-playbooks
 list-playbooks:
@@ -185,9 +187,10 @@ gen-mac:
 lint-tools: venv
 	$(PYTHON) -m pip install ansible-lint yamllint
 
+# --offline : évite qu'ansible-lint réinstalle les requirements via Galaxy (patch temporaire).
 .PHONY: lint
 lint: galaxy-install lint-tools
-	$(VENV_BIN)/ansible-lint playbooks
+	$(VENV_BIN)/ansible-lint --offline playbooks
 	$(VENV_BIN)/yamllint -c .yamllint inventories playbooks collections .github/workflows
 
 define PLAYBOOK_TARGET_TEMPLATE
