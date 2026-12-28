@@ -1,13 +1,42 @@
 ---
+# PATCH TEMPORAIRE — Ansible Galaxy indisponible.
+# Toutes les collections (y compris leurs dépendances, puisque `make galaxy-install`
+# passe --no-deps) sont tirées directement depuis GitHub via `type: git`.
+# À revert dès que Galaxy est rétabli.
 collections:
-  - name: community.proxmox
-    version: ">=2.0.0"
-  - name: oxlorg.opnsense
-    version: ">=25.7.8"
-  - name: netbox.netbox
-    version: ">=3.20.0"
-  - name: vyos.vyos
-    version: ">=6.2.0"
+  # Dépendances et collections utilisées directement par les playbooks/rôles
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+  - name: https://github.com/ansible-collections/ansible.utils.git
+    type: git
+  - name: https://github.com/ansible-collections/ansible.netcommon.git
+    type: git
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+  - name: https://github.com/ansible-collections/community.docker.git
+    type: git
+  - name: https://github.com/ansible-collections/community.crypto.git
+    type: git
+  - name: https://github.com/ansible-collections/cisco.ios.git
+    type: git
+  - name: https://github.com/ansible-collections/cisco.nxos.git
+    type: git
+  - name: https://github.com/ansible-collections/kubernetes.core.git
+    type: git
+
+  # Collections du projet (version minimale remplacée par HEAD le temps du patch)
+  - name: https://github.com/ansible-collections/community.proxmox.git
+    type: git
+  - name: https://github.com/O-X-L/ansible-opnsense.git
+    type: git
+  - name: https://github.com/netbox-community/ansible_modules.git
+    type: git
+  - name: https://github.com/vyos/vyos.vyos.git
+    type: git
+
+  # Rôles locaux (AnsibleRoles)
   - name: .cache/AnsibleRoles/cisco3850
     type: dir
   - name: .cache/AnsibleRoles/netservices
