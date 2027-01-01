@@ -6,6 +6,7 @@
 - name: Create a vm for a cs2 server
   hosts: cs2
   connection: local
+  gather_facts: false
   tasks:
     - name: Create vm for the server
       ansible.builtin.include_role:

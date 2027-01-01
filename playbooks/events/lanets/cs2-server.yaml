@@ -5,5 +5,27 @@
 
 - name: Prepare CSM hosts for Auto Tournament
   hosts: cs2
+  pre_tasks:
+    - name: Install ACL support to become the unprivileged CSM user
+      ansible.builtin.apt:
+        name: acl
+        state: present
+        update_cache: true
+      become: true
   roles:
     - lanets.cs2.csm_host
+  post_tasks:
+    # csm asks for this before installing Ready Up, and cannot ask when the
+    # platform creates a server unattended.
+    - name: Accept the Ready Up noncommercial license
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/csm
+          - plugins
+          - license
+          - noncommercial
+      become: true
+      become_user: "{{ csm_user }}"
+      environment:
+        HOME: "{{ csm_home }}"
+      changed_when: false

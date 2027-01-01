@@ -1,13 +1,15 @@
 ---
 # Link one CSM host at a time. The one-time code is prompted privately and is
 # never stored in inventory. Invoke with --limit <one-host>.
+# Needs cs2-server.yaml first, and Auto Tournament 3.x reachable over https.
+# Usage: make events/lanets/cs2-csm-link
 
 - name: Link a CSM host to Auto Tournament
   hosts: cs2
   gather_facts: false
   vars_prompt:
     - name: csm_platform_url
-      prompt: Auto Tournament base URL reachable from this VM
+      prompt: Auto Tournament base URL reachable from this VM (https://cs.lanets.ca)
       private: false
     - name: csm_machine_link_code
       prompt: One-time machine link code for this VM
@@ -18,5 +20,74 @@
         that:
           - ansible_play_hosts_all | length == 1
         fail_msg: Run this playbook once per VM with --limit <host>.
-  roles:
-    - lanets.cs2.csm_machine_link
+
+    - name: Require an https platform URL
+      ansible.builtin.assert:
+        that:
+          - csm_platform_url | trim is match('https://')
+        fail_msg: >-
+          The URL must start with https://. csm refuses plain http unless run by
+          hand with --insecure.
+
+    - name: Check that CSM was prepared on this host
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /usr/local/bin/csm
+        - /var/lib/systemd/linger/{{ csm_user }}
+      register: csm_prepared
+
+    - name: Require the CSM binary and user lingering
+      ansible.builtin.assert:
+        that:
+          - csm_prepared.results | map(attribute='stat.exists') is all
+        fail_msg: >-
+          CSM or lingering for {{ csm_user }} is missing. Run cs2-server.yaml
+          on this host first.
+
+    # csm does not follow redirects and verifies the certificate.
+    - name: Check that the platform is reachable from this VM
+      ansible.builtin.uri:
+        url: "{{ csm_platform_url | trim | regex_replace('/+$', '') }}/api/fleet/enroll"
+        follow_redirects: none
+        status_code: [200, 400, 401, 403, 404, 405]
+        timeout: 15
+
+  tasks:
+    - name: Link the host
+      block:
+        - name: Run the link role
+          ansible.builtin.include_role:
+            name: lanets.cs2.csm_machine_link
+      rescue:
+        - name: Explain how to see the hidden error
+          ansible.builtin.fail:
+            msg: >-
+              Linking failed; its output is hidden to protect the code. To see
+              why, SSH to the VM and run: sudo -iu {{ csm_user }} csm link
+              {{ csm_platform_url | trim }} -   (then paste a new code).
+
+    # The role skips linking when its marker file exists, so check for real.
+    - name: Read the link status
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/csm
+          - link
+          - status
+      become: true
+      become_user: "{{ csm_user }}"
+      environment:
+        HOME: "{{ csm_home }}"
+      register: csm_link_status
+      changed_when: false
+      # The agent service may need a few seconds to report active.
+      until: csm_link_status.stdout is search('Agent:\s+active')
+      retries: 5
+      delay: 3
+      failed_when: >-
+        'Not linked' in csm_link_status.stdout or
+        csm_link_status.stdout is not search('Agent:\s+active')
+
+    - name: Print the link status
+      ansible.builtin.debug:
+        var: csm_link_status.stdout_lines
